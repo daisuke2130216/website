@@ -4,6 +4,9 @@
 体組成と睡眠は「1人1日1件」をデータベースの一意制約で保証する。
 運動は1日に複数回あり得るので制約なし。
 
+アプリは表示専用。記録の正本はアプリの外のファイルで、取り込みでだけ更新する。
+睡眠・運動は Health Auto Export の CSV に合わせて次の段階で作り直す予定（今は旧モデルのまま）。
+
 睡眠の日付 = 起床した日（11/28 の朝に起きたら 11/28 の睡眠）。
 """
 
@@ -19,12 +22,23 @@ def _range(lo, hi):
 
 
 class BodyComposition(models.Model):
+    """体組成計の1日分の記録。
+
+    正本はアプリの外にある「体組成ログ.md」。アプリは取り込んで表示するだけ
+    （body/importers/body_md.py）。体組成計が測れなかった項目もあるので、日付以外はすべて空欄可。
+    """
+
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="body_records")
     date = models.DateField("日付")
-    weight = models.DecimalField("体重 (kg)", max_digits=5, decimal_places=1, validators=_range(20, 300))
+    weight = models.DecimalField("体重 (kg)", max_digits=5, decimal_places=1, null=True, blank=True, validators=_range(20, 300))
+    bmi = models.DecimalField("BMI", max_digits=4, decimal_places=1, null=True, blank=True, validators=_range(10, 60))
     body_fat = models.DecimalField("体脂肪率 (%)", max_digits=4, decimal_places=1, null=True, blank=True, validators=_range(1, 70))
     muscle_mass = models.DecimalField("筋肉量 (kg)", max_digits=5, decimal_places=1, null=True, blank=True, validators=_range(5, 150))
-    memo = models.CharField("メモ", max_length=200, blank=True)
+    bone_mass = models.DecimalField("推定骨量 (kg)", max_digits=3, decimal_places=1, null=True, blank=True, validators=_range(0.5, 10))
+    visceral_fat = models.DecimalField("内臓脂肪レベル", max_digits=3, decimal_places=1, null=True, blank=True, validators=_range(1, 60))
+    bmr = models.PositiveSmallIntegerField("基礎代謝 (kcal)", null=True, blank=True)
+    body_age = models.PositiveSmallIntegerField("体内年齢 (歳)", null=True, blank=True)
+    body_water = models.DecimalField("体水分率 (%)", max_digits=4, decimal_places=1, null=True, blank=True, validators=_range(20, 80))
 
     class Meta:
         ordering = ["-date"]
@@ -32,7 +46,7 @@ class BodyComposition(models.Model):
         constraints = [models.UniqueConstraint(fields=["user", "date"], name="unique_body_per_user_day")]
 
     def __str__(self):
-        return f"{self.date} {self.weight}kg"
+        return f"{self.date} {self.weight if self.weight is not None else '—'}kg"
 
 
 class Sleep(models.Model):

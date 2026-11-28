@@ -43,6 +43,16 @@
 .tile .unit { font-size: 15px; }
 .tile .delta .subtle { font-weight: 400; margin-left: 4px; }
 
+/* 最新の体組成 */
+.latest { margin-bottom: 16px; }
+.link { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; font-weight: 500; }
+.metric-grid { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 12px; }
+.metric-grid div { border-left: 2px solid var(--hairline); padding-left: 12px; min-width: 0; }
+.metric-grid dt { font-size: 12.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.metric-grid dd { font-size: 20px; font-weight: 650; line-height: 1.35; white-space: nowrap; }
+.metric-grid .unit { font-size: 12px; }
+.metric-grid .delta { font-size: 12px; }
+
 /* グラフ */
 .chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
 .chart { position: relative; height: 260px; }
@@ -72,24 +82,39 @@ table.data { width: 100%; border-collapse: collapse; font-size: 14px; }
 .compare tbody td:nth-child(10), .compare thead tr:first-child th:nth-child(4), .compare thead tr:first-child th:nth-child(5) { border-right: 1px solid var(--hairline); }
 .data tr.is-current { background: var(--info-wash); }
 
-/* 記録画面 */
-.day-nav { display: flex; align-items: center; gap: 10px; }
-.day-nav strong { font-size: 16px; min-width: 170px; text-align: center; }
-.record-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); gap: 16px; align-items: start; }
-.form-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 16px; }
-.field-wide { grid-column: 1 / -1; }
-.form-actions { display: flex; align-items: center; gap: 14px; margin-top: 18px; flex-wrap: wrap; }
-.ex-form-pc { display: grid; grid-template-columns: 160px 160px auto; gap: 14px; align-items: end; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--hairline); }
-.ex-form-pc .ex-kind { grid-column: 1 / -1; }
-.recent { position: sticky; top: 76px; }
+/* データ取り込み */
+.import-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr); gap: 16px; align-items: start; }
+.upload { display: flex; flex-direction: column; gap: 14px; }
+.drop {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 16px;
+  border: 1.5px dashed var(--axis); border-radius: 12px; background: var(--surface-2); text-align: center; cursor: pointer;
+}
+.drop:hover, .drop.is-over { border-color: var(--s1); background: var(--info-wash); }
+.drop input { max-width: 100%; font: inherit; }
+.check { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; }
+.check input { width: 18px; height: 18px; }
+.result-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.result-tiles div { background: var(--surface-2); border-radius: 10px; padding: 10px 12px; }
+.result-tiles dt { font-size: 12px; color: var(--ink-2); }
+.result-tiles dd { font-size: 24px; font-weight: 700; }
+.result-tiles .is-warn dd { color: var(--bad-ink); }
+.notice { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; background: var(--info-wash); font-size: 13.5px; margin-bottom: 12px; }
+.skipped td.reason { white-space: normal; min-width: 220px; }
+.skipped td.line { white-space: normal; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; color: var(--ink-2); word-break: break-all; }
+pre.sample { margin: 0; padding: 12px; border-radius: 10px; background: var(--surface-2); font-size: 12px; line-height: 1.6; overflow-x: auto; white-space: pre; }
+.help h3 { font-size: 14px; margin: 16px 0 6px; }
+.help h3:first-child { margin-top: 0; }
+.help p, .help li { font-size: 13.5px; color: var(--ink-2); }
+.help ol { padding-left: 20px; margin: 0; }
+.help code { font-size: 12.5px; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
 
 .login-card { max-width: 420px; margin: 48px auto; }
 .login-card h1 { font-size: 22px; margin-bottom: 4px; }
 
 @media (max-width: 1100px) {
   .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .chart-grid, .record-layout { grid-template-columns: 1fr; }
-  .recent { position: static; }
+  .chart-grid, .import-layout { grid-template-columns: 1fr; }
+  .metric-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
   /* PC表示を狭い画面で強制した場合も崩れないように最低限対応 */
@@ -97,6 +122,5 @@ table.data { width: 100%; border-collapse: collapse; font-size: 14px; }
   .topbar-inner { gap: 12px; }
   .topbar-user .subtle { display: none; }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ex-form-pc { grid-template-columns: 1fr 1fr auto; }
+  .metric-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

@@ -82,8 +82,6 @@ a:hover { text-decoration: underline; }
 .btn-lg { height: 52px; font-size: 16px; border-radius: 14px; }
 .btn-icon { width: 36px; padding: 0; }
 .btn.is-disabled { opacity: 0.35; pointer-events: none; }
-.icon-button { display: grid; place-items: center; width: 40px; height: 40px; border: 0; background: none; color: var(--ink-2); border-radius: 10px; cursor: pointer; }
-.icon-button:hover { background: var(--surface-2); color: var(--danger); }
 .link-button { border: 0; background: none; color: var(--ink-2); font: inherit; font-size: 13px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; padding: 6px 0; }
 
 .theme-toggle { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--ink-2); cursor: pointer; flex: none; }
@@ -107,28 +105,9 @@ input[type="text"], input[type="password"], input[type="number"], input[type="da
 }
 input:focus { border-color: var(--focus); outline: 2px solid color-mix(in srgb, var(--focus) 30%, transparent); outline-offset: 0; }
 input::placeholder { color: var(--ink-3); }
-.input-unit { display: flex; align-items: center; position: relative; }
-.input-unit input { padding-right: 52px; }
-.input-unit > span { position: absolute; right: 12px; color: var(--ink-2); font-size: 13px; pointer-events: none; }
 .field-error, .form-error { color: var(--bad-ink); font-size: 13px; }
 .form-error { background: color-mix(in srgb, var(--danger) 10%, transparent); padding: 10px 12px; border-radius: 10px; }
 
-.chips { display: flex; gap: 6px; flex-wrap: wrap; }
-.chip {
-  height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--surface-2); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer;
-  font-variant-numeric: tabular-nums;
-}
-.chip:hover, .chip.is-picked { border-color: var(--s1); background: var(--info-wash); color: var(--accent); }
-.chip-radios { display: flex; gap: 6px; flex-wrap: wrap; }
-.chip-radio { position: relative; }
-.chip-radio input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
-.chip-radio span {
-  display: inline-flex; align-items: center; height: 38px; padding: 0 14px; border-radius: 999px;
-  border: 1px solid var(--border); background: var(--surface-2); font-size: 14px; font-weight: 500;
-}
-.chip-radio input:checked + span { background: var(--ink); color: var(--surface); border-color: var(--ink); }
-.chip-radio input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* ---------------------------------------------------------------- data marks */
 .delta { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -149,11 +128,10 @@ input::placeholder { color: var(--ink-3); }
 .messages { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
 .message { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-radius: 12px; background: var(--good-wash); color: var(--good-ink); font-weight: 600; font-size: 14px; }
 .message-info { background: var(--info-wash); color: var(--accent); }
+.message-error { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--bad-ink); }
 .device-switch { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 13px; }
 .device-switch a { display: inline-flex; gap: 6px; align-items: center; }
 .device-note { color: var(--ink-3); }
-.danger-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.danger-zone .btn:hover { color: var(--danger); }
 
 .tooltip { position: fixed; z-index: 50; pointer-events: none; background: var(--ink); color: var(--surface); font-size: 12.5px; padding: 6px 10px; border-radius: 8px; }
 

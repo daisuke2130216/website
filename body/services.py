@@ -59,7 +59,9 @@ def daily_rows(user, start: date, end: date) -> list[dict]:
                 "weight": _f(b.weight) if b else None,
                 "body_fat": _f(b.body_fat) if b else None,
                 "muscle": _f(b.muscle_mass) if b else None,
-                "memo": b.memo if b else "",
+                "bmi": _f(b.bmi) if b else None,
+                "visceral_fat": _f(b.visceral_fat) if b else None,
+                "body_water": _f(b.body_water) if b else None,
                 "exercises": ex,
                 "exercise_minutes": sum(e.minutes for e in ex),
                 "exercise_by_kind": dict(by_kind),
@@ -92,17 +94,40 @@ def _diff(a, b):
 # --------------------------------------------------------------------------- #
 
 
+# 「最新の体組成」で表示する項目：(フィールド名, 表示名, 単位, 小数桁, 減るのが良い=down / 増えるのが良い=up / どちらでもない=None)
+BODY_METRICS = (
+    ("weight", "体重", "kg", 1, "down"),
+    ("bmi", "BMI", "", 1, "down"),
+    ("body_fat", "体脂肪率", "%", 1, "down"),
+    ("muscle_mass", "筋肉量", "kg", 1, "up"),
+    ("bone_mass", "推定骨量", "kg", 1, None),
+    ("visceral_fat", "内臓脂肪レベル", "", 1, "down"),
+    ("bmr", "基礎代謝", "kcal", 0, "up"),
+    ("body_age", "体内年齢", "歳", 0, "down"),
+    ("body_water", "体水分率", "%", 1, "up"),
+)
+
+
 def today_snapshot(user, today: date) -> dict:
+    """今日（無ければ直近）の体組成と、その前の記録との差。"""
     row = daily_rows(user, today, today)[0]
-    latest_body = BodyComposition.objects.filter(user=user, date__lte=today).first()
-    previous_body = BodyComposition.objects.filter(user=user, date__lt=latest_body.date).first() if latest_body else None
+    records = BodyComposition.objects.filter(user=user, date__lte=today, weight__isnull=False)
+    latest_body = records.first()
+    previous_body = records.filter(date__lt=latest_body.date).first() if latest_body else None
+    metrics = []
+    for name, label, unit, digits, better in BODY_METRICS:
+        value = _f(getattr(latest_body, name)) if latest_body else None
+        prev = _f(getattr(previous_body, name)) if previous_body else None
+        metrics.append({"name": name, "label": label, "unit": unit, "digits": digits, "better": better,
+                        "value": value, "change": _diff(value, prev)})
     return {
         "row": row,
         "latest_body": latest_body,  # 今日の記録が無いときは直近の記録を見せる
         "latest_is_today": bool(latest_body and latest_body.date == today),
-        "weight_change": _diff(_f(latest_body.weight), _f(previous_body.weight)) if latest_body and previous_body else None,
-        "fat_change": _diff(_f(latest_body.body_fat), _f(previous_body.body_fat)) if latest_body and previous_body else None,
         "previous_body": previous_body,
+        "metrics": metrics,
+        "metric": {m["name"]: m for m in metrics},
+        "weight_change": metrics[0]["change"],
     }
 
 

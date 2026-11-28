@@ -65,6 +65,12 @@ def jdate(day, fmt="md"):
 
 
 @register.filter
+def metric(value, digits=1):
+    """体組成の値。整数項目（基礎代謝など）は桁区切り。"""
+    return num(value, digits)
+
+
+@register.filter
 def kind_slot(kind):
     return KIND_SLOTS.get(kind, len(KIND_SLOTS))
 
@@ -140,7 +146,9 @@ ICONS = {
     "down": '<path d="M12 5v14M6 13l6 6 6-6"/>',
     "flat": '<path d="M5 12h14"/>',
     "check": '<path d="m5 12 5 5 9-10"/>',
-    "edit": '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+    "upload": '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
+    "file": '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/>',
+    "alert": '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.01"/>',
 }
 
 

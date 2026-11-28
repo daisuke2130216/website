@@ -7,9 +7,11 @@
 指定ユーザーの既存の記録はいったん削除してから作り直す（他のユーザーの記録には触れない）。
 同じ --seed なら同じデータになる。
 
+本番のデータは「体組成ログ.md」から取り込む（import_body_md）。これは画面確認用の仮データ。
+
 データの傾向（グラフで変化が見えるように）
-  - 体重 78kg → 約72.5kg へ緩やかに減少。週末に少し増え、月曜に戻る
-  - 体脂肪率 25% → 約21%、筋肉量は微増
+  - 体重 83kg → 約77kg へ緩やかに減少。週末に少し増え、月曜に戻る（身長 170cm 想定で BMI を計算）
+  - 体脂肪率 26.6% → 約22%、筋肉量は微増、内臓脂肪レベル・体内年齢は下がり、体水分率は上がる
   - 運動：ウォークはほぼ毎日、ランは火木土、筋トレは月水金、坂ダッシュは日曜。後半ほど量が増える
   - 睡眠：平日は短め、週末は長め
   - ときどき測り忘れ（記録の無い日）がある
@@ -27,7 +29,7 @@ from django.utils import timezone
 
 from body.models import BodyComposition, Exercise, Sleep
 
-MEMOS = ["飲み会", "外食", "脚が筋肉痛", "よく眠れた", "残業で遅い夕食", "体が軽い", "水分多め", "睡眠不足気味"]
+HEIGHT_M = 1.70
 
 
 def d1(x: float) -> Decimal:
@@ -68,15 +70,23 @@ class Command(BaseCommand):
             wd = day.weekday()
 
             # 体組成：減量は最初速く、後半ゆるやかに
-            trend = 78.0 - 5.5 * (1 - (1 - progress) ** 1.6)
+            trend = 83.0 - 6.0 * (1 - (1 - progress) ** 1.6)
             weekend = {5: 0.25, 6: 0.45, 0: 0.3}.get(wd, 0.0)
             if rng.random() > 0.08:
                 weight = trend + weekend + rng.gauss(0, 0.35)
-                fat = 25.0 - 4.0 * progress + weekend * 0.5 + rng.gauss(0, 0.45)
-                muscle = 55.4 + 0.9 * progress + rng.gauss(0, 0.25)
+                fat = 26.6 - 4.5 * progress + weekend * 0.5 + rng.gauss(0, 0.45)
+                muscle = 57.8 - 0.6 * progress + rng.gauss(0, 0.25)  # 減量中は筋肉量も少し落ちる
                 bodies.append(BodyComposition(
-                    user=account, date=day, weight=d1(weight), body_fat=d1(fat), muscle_mass=d1(muscle),
-                    memo=rng.choice(MEMOS) if rng.random() < 0.12 else "",
+                    user=account, date=day,
+                    weight=d1(weight),
+                    bmi=d1(weight / HEIGHT_M ** 2),
+                    body_fat=d1(fat),
+                    muscle_mass=d1(muscle),
+                    bone_mass=d1(3.2 - 0.1 * progress + rng.gauss(0, 0.03)),
+                    visceral_fat=Decimal(f"{round((14.0 - 3.0 * progress + rng.gauss(0, 0.2)) * 2) / 2:.1f}"),
+                    bmr=round(1720 - 60 * progress + rng.gauss(0, 8)),
+                    body_age=round(44 - 3 * progress + rng.gauss(0, 0.3)),
+                    body_water=d1(52.1 + 2.5 * progress + rng.gauss(0, 0.3)),
                 ))
 
             # 睡眠（起床日の日付で記録）

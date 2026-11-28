@@ -17,7 +17,7 @@
       {% with name=request.resolver_match.url_name %}
       <nav class="nav" aria-label="メイン">
         <a href="{% url 'body:dashboard' %}" {% if name == 'dashboard' %}aria-current="page"{% endif %}>{% icon "chart" 18 %}ダッシュボード</a>
-        <a href="{% url 'body:record' %}" {% if name == 'record' or name == 'record_day' %}aria-current="page"{% endif %}>{% icon "plus" 18 %}記録する</a>
+        <a href="{% url 'body:import' %}" {% if name == 'import' %}aria-current="page"{% endif %}>{% icon "upload" 18 %}データ取り込み</a>
         {% if user.is_staff %}<a href="{% url 'admin:index' %}">管理</a>{% endif %}
       </nav>
       <div class="topbar-user">

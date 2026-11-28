@@ -1,0 +1,16 @@
+{% extends "mobile/base.html" %}
+{% load body_tags %}
+{% comment %}
+  データ取り込みは PC 用の機能（要件：スマホ用画面には不要）。
+  スマホで開いた場合は案内だけ出し、PC表示への切替リンクを置く。
+{% endcomment %}
+{% block title %}データ取り込み{% endblock %}
+{% block heading %}データ取り込み{% endblock %}
+{% block content %}
+<section class="m-card">
+  <h2 class="m-section-title">PCで開いてください</h2>
+  <p>体組成ログ.md の取り込みは PC 用の画面で行います。</p>
+  <p class="subtle" style="margin-top:8px">{% if record_count %}現在の記録 {{ record_count|num:0 }}件（最新 {{ last_record.date|jdate }}）{% endif %}</p>
+</section>
+<a class="btn btn-block btn-lg" href="{% url 'body:dashboard' %}">ホームに戻る</a>
+{% endblock %}

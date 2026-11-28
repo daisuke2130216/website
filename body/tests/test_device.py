@@ -32,7 +32,7 @@ class TemplateSwitchTests(TestCase):
         return self.client.get(url, params, headers={"user-agent": ua})
 
     def test_same_view_renders_device_specific_template(self):
-        for name in ("body:dashboard", "body:record"):
+        for name in ("body:dashboard", "body:import"):
             with self.subTest(name=name):
                 url = reverse(name)
                 template = name.split(":")[1]
@@ -48,7 +48,7 @@ class TemplateSwitchTests(TestCase):
         self.assertTemplateUsed(res, "pc/body/dashboard.html")
         self.assertEqual(res.cookies[COOKIE_NAME].value, "pc")
         # 次のリクエスト（クエリ無し）も cookie によって PC 表示のまま
-        self.assertTemplateUsed(self.get(reverse("body:record"), IPHONE), "pc/body/record.html")
+        self.assertTemplateUsed(self.get(reverse("body:import"), IPHONE), "pc/body/import.html")
         # ?view=auto で cookie を消し、User-Agent 判定に戻る
         res = self.get(reverse("body:dashboard"), IPHONE, view="auto")
         self.assertTemplateUsed(res, "mobile/body/dashboard.html")

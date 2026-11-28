@@ -17,26 +17,16 @@
   );
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (!root.dataset.theme) announce(); });
 
-  // よく使う値のチップ：押すと対応する入力欄に値を入れる
-  document.querySelectorAll(".chips[data-fill]").forEach((group) => {
-    const input = document.getElementById(group.dataset.fill) || document.querySelector(`[name="${group.dataset.fill}"]`);
-    if (!input) return;
-    const mark = () => group.querySelectorAll(".chip").forEach((c) => c.classList.toggle("is-picked", c.dataset.value === input.value));
-    group.addEventListener("click", (e) => {
-      const chip = e.target.closest(".chip");
-      if (!chip) return;
-      input.value = chip.dataset.value;
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-      mark();
-    });
-    input.addEventListener("input", mark);
-    mark();
+  // ファイル選択欄へのドラッグ＆ドロップ（取り込み画面）
+  document.querySelectorAll("[data-drop]").forEach((zone) => {
+    const input = zone.querySelector('input[type="file"]');
+    const name = zone.querySelector("[data-drop-name]");
+    const show = () => { if (name) name.textContent = input.files.length ? input.files[0].name : ""; };
+    ["dragenter", "dragover"].forEach((t) => zone.addEventListener(t, (e) => { e.preventDefault(); zone.classList.add("is-over"); }));
+    ["dragleave", "drop"].forEach((t) => zone.addEventListener(t, () => zone.classList.remove("is-over")));
+    zone.addEventListener("drop", (e) => { e.preventDefault(); if (e.dataTransfer.files.length) { input.files = e.dataTransfer.files; show(); } });
+    input.addEventListener("change", show);
   });
-
-  // 削除前の確認
-  document.querySelectorAll("form[data-confirm]").forEach((form) =>
-    form.addEventListener("submit", (e) => { if (!confirm(form.dataset.confirm)) e.preventDefault(); })
-  );
 
   // タブ（比較表の 週ごと / 月ごと）
   document.querySelectorAll("[data-tabs]").forEach((box) => {

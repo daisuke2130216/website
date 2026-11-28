@@ -3,6 +3,7 @@
 {% comment %}
   スマホ用ホーム。ビューから受け取る context は PC用と同じだが、
   ここでは「今日の数値（snapshot）」と「直近7日の傾向（trend）」だけを使う。
+  表示専用：記録はアプリの外のファイルが正本なので、入力ボタンは置かない。
   グラフ用JS（Chart.js）は読み込まず、傾向はサーバー側で作る小さなSVGで見せる。
 {% endcomment %}
 {% block title %}ホーム{% endblock %}
@@ -19,12 +20,16 @@
   <p class="today-weight">{{ b.weight|num }}<span class="unit">kg</span></p>
   <p class="delta delta-{{ s.weight_change|tone:'down' }}">{% trend_icon s.weight_change %}前回比 {{ s.weight_change|signed }}kg</p>
   <dl class="today-sub">
-    <div><dt>体脂肪率</dt><dd>{{ b.body_fat|num }}<span class="unit">%</span></dd></div>
-    <div><dt>筋肉量</dt><dd>{{ b.muscle_mass|num }}<span class="unit">kg</span></dd></div>
+    {% for m in s.metrics %}{% if m.name != "weight" %}
+    <div>
+      <dt>{{ m.label }}</dt>
+      <dd>{{ m.value|num:m.digits }}{% if m.unit and m.value is not None %}<span class="unit">{{ m.unit }}</span>{% endif %}</dd>
+      {% if m.change is not None and m.better %}<span class="delta delta-{{ m.change|tone:m.better }} delta-sm">{{ m.change|signed:m.digits }}</span>{% endif %}
+    </div>
+    {% endif %}{% endfor %}
   </dl>
-  {% if b.memo %}<p class="memo">“{{ b.memo }}”</p>{% endif %}
   {% else %}
-  <p class="empty">まだ記録がありません。</p>
+  <p class="empty">まだ記録がありません。PCの「データ取り込み」から体組成ログを取り込んでください。</p>
   {% endif %}
 </section>
 
@@ -43,10 +48,6 @@
     {% else %}<p class="m-stat-value is-empty">未記録</p>{% endif %}
   </section>
 </div>
-
-<a class="btn btn-primary btn-block btn-lg" href="{% url 'body:record' %}">
-  {% icon "plus" 22 %}{% if snapshot.latest_is_today %}今日の記録を追加・修正{% else %}今日の記録を入力{% endif %}
-</a>
 
 {# ------------------------------------------------------------ 直近7日 #}
 {% with t=trend %}
@@ -84,7 +85,7 @@
     <tbody>
       {% for r in t.rows reversed %}
       <tr>
-        <th scope="row"><a href="{% url 'body:record_day' r.date.isoformat %}">{{ r.date|jdate }}</a></th>
+        <th scope="row">{{ r.date|jdate }}</th>
         <td>{{ r.weight|num }}</td>
         <td>{% if r.exercise_minutes %}{{ r.exercise_minutes }}分{% else %}—{% endif %}</td>
         <td>{{ r.sleep|num }}</td>

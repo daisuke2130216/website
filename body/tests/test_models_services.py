@@ -19,7 +19,7 @@ class ConstraintTests(TestCase):
     def test_body_and_sleep_are_unique_per_user_and_day(self):
         BodyComposition.objects.create(user=self.user, date=TODAY, weight=70)
         Sleep.objects.create(user=self.user, date=TODAY, hours=7)
-        for model, extra in ((BodyComposition, {"weight": 71}), (Sleep, {"hours": 6})):
+        for model, extra in ((BodyComposition, {"bmi": 25}), (Sleep, {"hours": 6})):
             with self.subTest(model=model.__name__), self.assertRaises(IntegrityError), transaction.atomic():
                 model.objects.create(user=self.user, date=TODAY, **extra)
         # 別のユーザーなら同じ日でも登録できる
@@ -59,10 +59,17 @@ class ServiceTests(TestCase):
         self.assertEqual(rows[-1]["distance"], 5.0)
         self.assertEqual(rows[-1]["weekday"], "土")
 
+    def test_body_fields_other_than_date_are_optional(self):
+        b = BodyComposition.objects.create(user=self.user, date=TODAY - timedelta(days=30))
+        b.full_clean()
+
     def test_today_snapshot(self):
         s = services.today_snapshot(self.user, TODAY)
         self.assertTrue(s["latest_is_today"])
         self.assertAlmostEqual(s["weight_change"], -0.4)
+        self.assertEqual([m["name"] for m in s["metrics"]][:3], ["weight", "bmi", "body_fat"])
+        self.assertAlmostEqual(s["metric"]["weight"]["value"], 73.6)
+        self.assertIsNone(s["metric"]["bmi"]["value"])
         self.assertEqual(s["row"]["sleep"], 7.0)
 
     def test_today_snapshot_falls_back_to_latest(self):

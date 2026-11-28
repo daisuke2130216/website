@@ -55,6 +55,27 @@
   </article>
 </section>
 
+{# ------------------------------------------------------------ 最新の体組成（全項目） #}
+<section class="card latest">
+  <header class="card-head">
+    <h2>最新の体組成{% if snapshot.latest_body %} <span class="subtle">{{ snapshot.latest_body.date|jdate:"full" }}{% if snapshot.previous_body %}・前回 {{ snapshot.previous_body.date|jdate }} との差{% endif %}</span>{% endif %}</h2>
+    <a class="link" href="{% url 'body:import' %}">{% icon "upload" 16 %}データ取り込み</a>
+  </header>
+  {% if snapshot.latest_body %}
+  <dl class="metric-grid">
+    {% for m in snapshot.metrics %}
+    <div>
+      <dt>{{ m.label }}</dt>
+      <dd>{{ m.value|num:m.digits }}{% if m.unit and m.value is not None %}<span class="unit">{{ m.unit }}</span>{% endif %}</dd>
+      {% if m.change is not None %}<span class="delta delta-{% if m.better %}{{ m.change|tone:m.better }}{% else %}neutral{% endif %}">{{ m.change|signed:m.digits }}</span>{% endif %}
+    </div>
+    {% endfor %}
+  </dl>
+  {% else %}
+  <p class="empty">まだ記録がありません。<a href="{% url 'body:import' %}">体組成ログを取り込む</a></p>
+  {% endif %}
+</section>
+
 {# ------------------------------------------------------------ 推移グラフ（4つを並べる。単位が違うので1つのグラフに重ねない） #}
 <div class="chart-grid">
   <section class="card">
