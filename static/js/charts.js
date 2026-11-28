@@ -1,36 +1,55 @@
 /* PC用ダッシュボードのグラフ（Chart.js）。スマホ用ページでは読み込まない。
-   色は CSS のトークンから読むので、テーマ切替時は作り直す。 */
+   色は CSS のトークンから読むので、テーマ切替時は作り直す。
+   単位の違う量は1つのグラフに重ねない（体重・体脂肪率・エクササイズ・歩数・睡眠を別々に描く）。 */
 (function () {
   "use strict";
   const el = document.getElementById("chart-data");
   if (!el || !window.Chart) return;
   const data = JSON.parse(el.textContent);
-  const nf1 = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+  const nf = (digits) => new Intl.NumberFormat("ja-JP", { maximumFractionDigits: digits, minimumFractionDigits: digits });
   const charts = [];
+  // 期間が長いと日別の棒が細くなりすぎるので、棒グラフは週ごとにまとめる
+  const WEEKLY = data.labels.length > 120;
 
   function tokens() {
     const css = getComputedStyle(document.documentElement);
     const v = (n) => css.getPropertyValue(n).trim();
     return { surface: v("--surface"), ink: v("--ink"), ink2: v("--ink-2"), grid: v("--hairline"), axis: v("--axis"),
-             font: v("--font"), slot: (i) => v(`--s${i}`) };
+             font: v("--font"), slot: (i) => v(i === 0 ? "--axis" : `--s${i}`) };
   }
   function alpha(hex, a) {
     const n = parseInt(hex.replace("#", ""), 16);
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
   }
 
-  function options(t, { yTitle, beginAtZero = false, stacked = false, suffix = "" }) {
+  // 週（月曜はじまり）ごとに 1日あたりの平均にまとめる。記録の無い日は平均に入れない
+  function weekly(values) {
+    const labels = [], sums = [], counts = [];
+    data.dates.forEach((d, i) => {
+      const day = new Date(d + "T00:00:00");
+      const monday = new Date(day); monday.setDate(day.getDate() - ((day.getDay() + 6) % 7));
+      const label = `${monday.getMonth() + 1}/${monday.getDate()}週`;
+      if (labels[labels.length - 1] !== label) { labels.push(label); sums.push(0); counts.push(0); }
+      const v = values[i];
+      if (v !== null && v !== undefined) { sums[sums.length - 1] += v; counts[counts.length - 1] += 1; }
+    });
+    return { labels, values: sums.map((s, i) => (counts[i] ? s / counts[i] : null)) };
+  }
+  function series(values) { return WEEKLY ? weekly(values) : { labels: data.labels, values }; }
+
+  function options(t, { yTitle, beginAtZero = false, stacked = false, unit = "", digits = 1 }) {
+    const fmt = nf(digits);
     return {
       responsive: true, maintainAspectRatio: false, animation: { duration: 300 },
       interaction: { mode: "index", intersect: false },
       plugins: {
         legend: { display: false }, // 凡例はカードの見出しに HTML で置いている
         tooltip: {
-          backgroundColor: t.ink, titleColor: t.surface, bodyColor: t.surface, padding: 10, cornerRadius: 8,
+          backgroundColor: t.ink, titleColor: t.surface, bodyColor: t.surface, footerColor: t.surface, padding: 10, cornerRadius: 8,
           usePointStyle: true, boxWidth: 8, boxHeight: 8, boxPadding: 4,
-          titleFont: { family: t.font, weight: "600" }, bodyFont: { family: t.font },
-          filter: (item) => item.parsed.y !== null && !(stacked && item.parsed.y === 0),
-          callbacks: { label: (c) => ` ${c.dataset.label}：${suffix === "分" ? c.parsed.y : nf1.format(c.parsed.y)}${suffix}` },
+          titleFont: { family: t.font, weight: "600" }, bodyFont: { family: t.font }, footerFont: { family: t.font, weight: "600" },
+          filter: (item) => item.parsed.y !== null && !(stacked && !item.parsed.y),
+          callbacks: { label: (c) => ` ${c.dataset.label}：${fmt.format(c.parsed.y)}${unit}` },
         },
       },
       scales: {
@@ -44,7 +63,7 @@
     };
   }
 
-  // 目標線（睡眠 7時間）
+  // 目標線（睡眠 7時間）。線と重なっても読めるよう、文字の下に背景色の帯を敷く
   const goalLine = {
     id: "goalLine",
     afterDatasetsDraw(chart, _a, opts) {
@@ -55,7 +74,6 @@
       ctx.save();
       ctx.strokeStyle = opts.color; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(right, y); ctx.stroke();
-      // 線と重なっても読めるよう、文字の下に背景色の帯を敷く
       const text = `目標 ${opts.value}時間`;
       ctx.font = `600 11px ${opts.font}`; ctx.textAlign = "left"; ctx.textBaseline = "middle";
       const w = ctx.measureText(text).width;
@@ -70,18 +88,9 @@
       pointRadius: 0, pointHoverRadius: 5, pointHoverBorderColor: "#fff", pointHoverBorderWidth: 2,
       tension: 0.3, cubicInterpolationMode: "monotone", spanGaps: true }, extra);
   }
-
-  // 長い期間は日別の棒が細くなりすぎるので、運動は週ごとに合計する
-  function weekly(labels, dates, series) {
-    const keys = [], index = new Map();
-    dates.forEach((d, i) => {
-      const day = new Date(d + "T00:00:00");
-      const monday = new Date(day); monday.setDate(day.getDate() - ((day.getDay() + 6) % 7));
-      const key = `${monday.getMonth() + 1}/${monday.getDate()}週`;
-      if (!index.has(key)) { index.set(key, keys.length); keys.push(key); }
-      series.forEach((s) => { s._w = s._w || []; const k = index.get(key); s._w[k] = (s._w[k] || 0) + s.minutes[i]; });
-    });
-    return { labels: keys, series: series.map((s) => ({ ...s, minutes: s._w })) };
+  function bars(label, values, color) {
+    return { label, data: values, backgroundColor: color, borderSkipped: "start", maxBarThickness: 24,
+             borderRadius: { topLeft: 3, topRight: 3 }, categoryPercentage: 0.85, barPercentage: 0.9 };
   }
 
   function render() {
@@ -89,48 +98,59 @@
     const t = tokens();
     Chart.defaults.font.family = t.font;
     const blue = t.slot(1);
+    const dense = data.labels.length > 60;
 
     charts.push(new Chart(document.getElementById("chart-weight"), {
       type: "line",
       data: { labels: data.labels, datasets: [
-        line("日々の記録", data.weight, alpha(blue, 0.5), { showLine: false, pointRadius: data.labels.length > 120 ? 1.5 : 2.5, pointHoverRadius: 5 }),
+        line("日々の記録", data.weight, alpha(blue, 0.5), { showLine: false, pointRadius: data.labels.length > 120 ? 1.5 : 2.5 }),
         line("7日平均", data.weight_ma7, blue),
       ] },
-      options: options(t, { yTitle: "kg", suffix: "kg" }),
+      options: options(t, { yTitle: "kg", unit: "kg" }),
     }));
 
     charts.push(new Chart(document.getElementById("chart-fat"), {
       type: "line",
-      data: { labels: data.labels, datasets: [line("体脂肪率", data.body_fat, blue, { pointRadius: data.labels.length > 60 ? 0 : 2 })] },
-      options: options(t, { yTitle: "%", suffix: "%" }),
+      data: { labels: data.labels, datasets: [line("体脂肪率", data.body_fat, blue, { pointRadius: dense ? 0 : 2 })] },
+      options: options(t, { yTitle: "%", unit: "%" }),
     }));
 
-    // 運動：種類ごとに積み上げ。色は種類に固定（期間によって色が変わらない）
-    let ex = { labels: data.labels, series: data.exercise };
-    const isWeekly = data.labels.length > 120;
-    if (isWeekly) ex = weekly(data.labels, data.dates, data.exercise.map((s) => ({ ...s })));
-    const exOpts = options(t, { yTitle: isWeekly ? "分 / 週" : "分", beginAtZero: true, stacked: true, suffix: "分" });
+    const ex = series(data.exercise_min);
     charts.push(new Chart(document.getElementById("chart-exercise"), {
       type: "bar",
-      data: { labels: ex.labels, datasets: ex.series.map((s) => ({
-        label: s.label, data: s.minutes, backgroundColor: t.slot(s.slot), borderColor: t.surface,
-        borderWidth: { top: 1 }, borderSkipped: "start", maxBarThickness: 24, borderRadius: 2,
-        categoryPercentage: 0.85, barPercentage: 0.9,
-      })) },
-      options: exOpts,
+      data: { labels: ex.labels, datasets: [bars("エクササイズ", ex.values, blue)] },
+      options: options(t, { yTitle: "分", beginAtZero: true, unit: "分", digits: 0 }),
     }));
-    const legend = document.getElementById("exercise-legend");
-    if (legend) legend.innerHTML = data.exercise.map((s) => `<li><span class="key key-box s${s.slot}"></span>${s.label}</li>`).join("")
-      + (isWeekly ? '<li class="subtle">（週ごとの合計）</li>' : "");
 
-    const sleepOpts = options(t, { yTitle: "時間", suffix: "時間" });
+    const st = series(data.steps);
+    charts.push(new Chart(document.getElementById("chart-steps"), {
+      type: "bar",
+      data: { labels: st.labels, datasets: [bars("歩数", st.values, blue)] },
+      options: options(t, { yTitle: "歩", beginAtZero: true, unit: "歩", digits: 0 }),
+    }));
+
+    // 睡眠：コア・深い・REM を積み上げ、合計はツールチップの末尾に出す
+    const parts = data.sleep_parts.map((p) => ({ ...p, s: series(p.values) }));
+    const total = series(data.sleep);
+    const sleepOpts = options(t, { yTitle: "時間", beginAtZero: true, stacked: true, unit: "時間", digits: 2 });
     sleepOpts.plugins.goalLine = { value: data.sleep_goal, color: t.ink2, surface: t.surface, font: t.font };
+    sleepOpts.plugins.tooltip.callbacks.footer = (items) => {
+      const v = items.length ? total.values[items[0].dataIndex] : null;
+      return v == null ? "" : `合計：${nf(2).format(v)}時間`;
+    };
     charts.push(new Chart(document.getElementById("chart-sleep"), {
-      type: "line",
-      data: { labels: data.labels, datasets: [line("睡眠", data.sleep, blue, { fill: "origin", backgroundColor: alpha(blue, 0.1), pointRadius: data.labels.length > 60 ? 0 : 2 })] },
+      type: "bar",
+      data: { labels: total.labels, datasets: parts.map((p) => ({
+        ...bars(p.label, p.s.values, t.slot(p.slot)), borderRadius: 0, borderColor: t.surface, borderWidth: { top: 1 } })) },
       options: sleepOpts,
       plugins: [goalLine],
     }));
+
+    // 週ごとにまとめたときは、見出しの単位表示を変える
+    const set = (sel, text) => document.querySelectorAll(sel).forEach((n) => { n.textContent = text; });
+    set("[data-unit-exercise]", WEEKLY ? "分 / 日（週平均）" : "分 / 日");
+    set("[data-unit-steps]", WEEKLY ? "歩 / 日（週平均）" : "歩 / 日");
+    set("[data-unit-sleep]", WEEKLY ? "（週平均）" : "");
   }
 
   render();

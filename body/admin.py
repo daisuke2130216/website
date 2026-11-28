@@ -6,7 +6,7 @@
 
 from django.contrib import admin
 
-from .models import BodyComposition, Exercise, Sleep
+from .models import BodyComposition, DailyHealth, Workout
 
 
 class ReadOnlyAdmin(admin.ModelAdmin):
@@ -25,15 +25,15 @@ class BodyCompositionAdmin(ReadOnlyAdmin):
     date_hierarchy = "date"
 
 
-@admin.register(Sleep)
-class SleepAdmin(ReadOnlyAdmin):
-    list_display = ("date", "user", "hours")
+@admin.register(DailyHealth)
+class DailyHealthAdmin(ReadOnlyAdmin):
+    list_display = ("date", "user", "steps", "exercise_min", "active_energy_kj", "resting_hr", "sleep_total_hr")
     list_filter = ("user",)
     date_hierarchy = "date"
 
 
-@admin.register(Exercise)
-class ExerciseAdmin(ReadOnlyAdmin):
-    list_display = ("date", "user", "kind", "minutes", "distance_km")
+@admin.register(Workout)
+class WorkoutAdmin(ReadOnlyAdmin):
+    list_display = ("start", "user", "kind", "duration_s", "distance_km", "avg_hr", "active_energy_kj")
     list_filter = ("user", "kind")
-    date_hierarchy = "date"
+    date_hierarchy = "start"

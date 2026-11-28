@@ -224,3 +224,15 @@ __marimo__/
 
 # Django
 staticfiles/
+
+# Health Auto Export / 体組成ログの実データ（健康データなのでコミットしない）
+HealthAutoExport-*.csv
+Workouts-*.csv
+*.gpx
+*.zip
+*-心拍数-*.csv
+体組成ログ.md
+/private/
+/exports/
+# テスト用の架空データだけは例外
+!body/tests/fixtures/health/*.csv

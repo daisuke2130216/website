@@ -7,14 +7,19 @@
         <th scope="col" rowspan="2">{{ unit }}</th>
         <th scope="colgroup" colspan="2" class="group">体重 (kg)</th>
         <th scope="colgroup" colspan="2" class="group">体脂肪率 (%)</th>
-        <th scope="col" rowspan="2" class="num">筋肉量<br><span class="subtle">(kg)</span></th>
-        <th scope="colgroup" colspan="4" class="group">運動</th>
-        <th scope="colgroup" colspan="2" class="group">睡眠 (時間)</th>
+        <th scope="colgroup" colspan="2" class="group">歩数（日平均）</th>
+        <th scope="colgroup" colspan="2" class="group">エクササイズ（合計）</th>
+        <th scope="colgroup" colspan="2" class="group">ワークアウト</th>
+        <th scope="colgroup" colspan="2" class="group">睡眠（時間）</th>
+        <th scope="colgroup" colspan="2" class="group">安静時心拍</th>
       </tr>
       <tr>
         <th scope="col" class="num">平均</th><th scope="col" class="num">前{{ unit }}比</th>
         <th scope="col" class="num">平均</th><th scope="col" class="num">前{{ unit }}比</th>
-        <th scope="col" class="num">合計</th><th scope="col" class="num">前{{ unit }}比</th><th scope="col" class="num">日数</th><th scope="col" class="num">距離</th>
+        <th scope="col" class="num">平均</th><th scope="col" class="num">前{{ unit }}比</th>
+        <th scope="col" class="num">合計</th><th scope="col" class="num">前{{ unit }}比</th>
+        <th scope="col" class="num">回数</th><th scope="col" class="num">距離</th>
+        <th scope="col" class="num">平均</th><th scope="col" class="num">前{{ unit }}比</th>
         <th scope="col" class="num">平均</th><th scope="col" class="num">前{{ unit }}比</th>
       </tr>
     </thead>
@@ -23,19 +28,22 @@
       <tr>
         <th scope="row">{{ r.label }}<span class="row-sub">{{ r.range }}{% if r.partial %}（{{ r.days }}日分）{% endif %}</span></th>
         <td class="num">{{ r.weight_avg|num:2 }}</td>
-        <td class="num delta-{{ r.weight_diff|tone:'down' }}">{{ r.weight_diff|signed:2 }}</td>
+        <td class="num sep delta-{{ r.weight_diff|tone:'down' }}">{{ r.weight_diff|signed:2 }}</td>
         <td class="num">{{ r.fat_avg|num:1 }}</td>
-        <td class="num delta-{{ r.fat_diff|tone:'down' }}">{{ r.fat_diff|signed:1 }}</td>
-        <td class="num">{{ r.muscle_avg|num:1 }}</td>
+        <td class="num sep delta-{{ r.fat_diff|tone:'down' }}">{{ r.fat_diff|signed:1 }}</td>
+        <td class="num">{{ r.steps_avg|num:0 }}</td>
+        <td class="num sep delta-{{ r.steps_diff|tone:'up' }}">{{ r.steps_diff|signed:0 }}</td>
         <td class="num">{{ r.exercise_total|minutes }}</td>
-        <td class="num delta-{{ r.exercise_diff|tone:'up' }}">{% if r.exercise_diff is not None %}{{ r.exercise_diff|signed:0 }}分{% else %}—{% endif %}</td>
-        <td class="num">{{ r.exercise_days }}</td>
-        <td class="num">{{ r.distance|num:1 }}<span class="unit-sm">km</span></td>
+        <td class="num sep delta-{{ r.exercise_diff|tone:'up' }}">{% if r.exercise_diff is not None %}{{ r.exercise_diff|signed:0 }}分{% else %}—{% endif %}</td>
+        <td class="num">{{ r.workout_count }}</td>
+        <td class="num sep">{{ r.workout_km|num:1 }}<span class="unit-sm">km</span></td>
         <td class="num">{{ r.sleep_avg|num:1 }}</td>
-        <td class="num delta-{{ r.sleep_diff|tone:'up' }}">{{ r.sleep_diff|signed:1 }}</td>
+        <td class="num sep delta-{{ r.sleep_diff|tone:'up' }}">{{ r.sleep_diff|signed:1 }}</td>
+        <td class="num">{{ r.resting_hr_avg|num:1 }}</td>
+        <td class="num delta-{{ r.resting_hr_diff|tone:'down' }}">{{ r.resting_hr_diff|signed:1 }}</td>
       </tr>
       {% empty %}
-      <tr><td colspan="12" class="empty">この期間の記録はありません。</td></tr>
+      <tr><td colspan="15" class="empty">この期間の記録はありません。</td></tr>
       {% endfor %}
     </tbody>
   </table>

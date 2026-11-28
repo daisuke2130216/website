@@ -55,3 +55,14 @@ input[type="text"], input[type="password"], input[type="number"], input[type="da
 .m-footer { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding: 8px 4px 0; color: var(--ink-2); }
 .m-footer form { margin: 0; }
 .m-card .form-stack { margin-top: 0; }
+
+/* 活動と睡眠 */
+.health-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; }
+.health-grid .m-stat-value { font-size: 26px; }
+.sleep-bar { display: flex; gap: 2px; height: 10px; margin-top: 16px; }
+.sleep-bar span { border-radius: 3px; background: var(--kind); min-width: 2px; }
+.sleep-legend { list-style: none; margin: 8px 0 0; padding: 0; display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); }
+.sleep-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.sleep-legend .key-box { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.status-list { list-style: none; margin: 14px 0 0; padding: 0; font-size: 14px; }
+.status-list li { display: flex; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--hairline); }

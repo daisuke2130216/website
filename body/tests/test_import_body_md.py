@@ -179,14 +179,14 @@ class ImportEntryPointTests(TestCase):
         self.assertTemplateUsed(res, "pc/body/import.html")
         res = self.upload()
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.context["result"].created, 2)
+        self.assertEqual(res.context["results"][0].created, 2)
         self.assertContains(res, "読み取れなかった行")
         self.assertContains(res, "列の数")
         self.assertEqual(BodyComposition.objects.filter(user=self.user).count(), 2)
 
     def test_upload_dry_run_and_missing_file(self):
         self.client.force_login(self.user)
-        self.assertEqual(self.upload(dry_run="1").context["result"].created, 2)
+        self.assertEqual(self.upload(dry_run="1").context["results"][0].created, 2)
         self.assertFalse(BodyComposition.objects.exists())
         res = self.client.post(reverse("body:import"), {}, headers={"user-agent": "Windows"})
         self.assertContains(res, "ファイルを選んでください")

@@ -38,6 +38,9 @@ from django.db import transaction
 
 from body.models import BodyComposition
 
+from . import common
+from .common import ImportFileError, ImportResult, SkippedLine  # noqa: F401  (ImportFileError は呼び出し側でも使う)
+
 # (モデルのフィールド名, 表示名, 整数か, 最小, 最大)。並びがファイルの列順。
 COLUMNS: tuple[tuple[str, str, bool, float, float], ...] = (
     ("weight", "体重", False, 20, 300),
@@ -57,6 +60,7 @@ REMOVE_CHARS = str.maketrans("", "", "\\`*")
 EMPTY_VALUES = {"", "未記録", "-", "—", "–", "−", "n/a", "N/A"}
 UNIT_RE = re.compile(r"(kg|kcal|%|歳|才)$", re.IGNORECASE)
 MAX_BYTES = 2 * 1024 * 1024
+LABEL = "体組成ログ"
 
 
 @dataclass
@@ -71,44 +75,10 @@ class ParsedRow:
 
 
 @dataclass
-class SkippedLine:
-    line_no: int
-    text: str
-    reason: str
-
-
-@dataclass
 class ParseResult:
     rows: list[ParsedRow] = field(default_factory=list)
     skipped: list[SkippedLine] = field(default_factory=list)
     duplicates_in_file: list[date] = field(default_factory=list)  # ファイル内で同じ日付が2回以上（後の行を採用）
-
-
-@dataclass
-class ImportResult:
-    created: int = 0
-    updated: int = 0  # 既存の日付を上書きした件数
-    changed: int = 0  # そのうち値が実際に変わった件数
-    empty_days: list[date] = field(default_factory=list)
-    skipped: list[SkippedLine] = field(default_factory=list)
-    duplicates_in_file: list[date] = field(default_factory=list)
-    dry_run: bool = False
-
-    @property
-    def imported(self) -> int:
-        return self.created + self.updated
-
-    def summary(self) -> str:
-        head = "（試行のみ・保存していません）" if self.dry_run else ""
-        return (
-            f"{head}取り込み {self.imported}件（新規 {self.created}件・上書き {self.updated}件、"
-            f"うち値の変更 {self.changed}件）／未記録の日 {len(self.empty_days)}件／"
-            f"読み取れなかった行 {len(self.skipped)}件"
-        )
-
-
-class ImportFileError(ValueError):
-    """ファイルとして読めない（サイズ超過・文字コード不明など）。"""
 
 
 # --------------------------------------------------------------------------- #
@@ -117,14 +87,7 @@ class ImportFileError(ValueError):
 
 
 def decode(data: bytes) -> str:
-    if len(data) > MAX_BYTES:
-        raise ImportFileError(f"ファイルが大きすぎます（上限 {MAX_BYTES // 1024 // 1024}MB）。")
-    for encoding in ("utf-8-sig", "cp932"):
-        try:
-            return data.decode(encoding)
-        except UnicodeDecodeError:
-            continue
-    raise ImportFileError("文字コードを判別できません。UTF-8 で保存したファイルを指定してください。")
+    return common.decode(data, MAX_BYTES)
 
 
 def clean_line(line: str) -> str:
@@ -208,10 +171,11 @@ def parse(text: str) -> ParseResult:
 
 
 @transaction.atomic
-def import_text(user, text: str, *, dry_run: bool = False) -> ImportResult:
+def import_text(user, text: str, *, dry_run: bool = False, name: str = "体組成ログ.md") -> ImportResult:
     """テキストを読み取り、user の体組成として保存する（同じ日付は上書き）。"""
     parsed = parse(text)
-    result = ImportResult(skipped=parsed.skipped, duplicates_in_file=parsed.duplicates_in_file, dry_run=dry_run)
+    result = ImportResult(name=name, label=LABEL, skipped=parsed.skipped,
+                          duplicates_in_file=parsed.duplicates_in_file, dry_run=dry_run)
 
     rows = [r for r in parsed.rows if not r.is_empty]
     result.empty_days = [r.date for r in parsed.rows if r.is_empty]
@@ -237,5 +201,5 @@ def import_text(user, text: str, *, dry_run: bool = False) -> ImportResult:
     return result
 
 
-def import_bytes(user, data: bytes, *, dry_run: bool = False) -> ImportResult:
-    return import_text(user, decode(data), dry_run=dry_run)
+def import_bytes(user, data: bytes, *, dry_run: bool = False, name: str = "体組成ログ.md") -> ImportResult:
+    return import_text(user, decode(data), dry_run=dry_run, name=name)

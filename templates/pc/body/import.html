@@ -1,8 +1,8 @@
 {% extends "pc/base.html" %}
 {% load body_tags %}
 {% comment %}
-  データ取り込み（PC用）。アップロードされたファイルは views.import_body が受け取り、
-  body/importers/body_md.py で読み取り・保存する（managementコマンド import_body_md と同じ処理）。
+  データ取り込み（PC用）。画面は1つで、選んだファイルの種類を判別して取り込む
+  （body/importers/dispatch.py → body_md.py / health_export.py。managementコマンドと同じ処理）。
 {% endcomment %}
 {% block title %}データ取り込み{% endblock %}
 
@@ -10,94 +10,113 @@
 <div class="page-head">
   <div>
     <h1>データ取り込み</h1>
-    <p class="subtle">記録の正本は Google ドライブの「体組成ログ.md」です。このアプリは取り込んだ内容を表示するだけで、記録の入力・編集はできません。</p>
+    <p class="subtle">記録の正本はアプリの外のファイルです。このアプリは取り込んだ内容を表示するだけで、記録の入力・編集はできません。</p>
   </div>
 </div>
 
 <div class="import-layout">
   <div class="stack">
     <section class="card">
-      <header class="card-head">
-        <h2>体組成ログ.md を取り込む</h2>
-        <span class="subtle">
-          {% if record_count %}現在の記録 {{ record_count|num:0 }}件（{{ first_record.date|jdate }} 〜 {{ last_record.date|jdate }}）{% else %}まだ記録はありません{% endif %}
-        </span>
-      </header>
+      <header class="card-head"><h2>ファイルを取り込む</h2></header>
       <form class="upload" method="post" enctype="multipart/form-data">
         {% csrf_token %}
         <label class="drop" data-drop>
           {% icon "file" 28 %}
-          <strong>ファイルを選ぶか、ここにドラッグ</strong>
-          <span class="subtle">.md / .txt（UTF-8、2MB まで）</span>
-          <input type="file" name="file" accept=".md,.markdown,.txt,text/markdown,text/plain" required>
+          <strong>ファイルを選ぶか、ここにドラッグ（複数可）</strong>
+          <span class="subtle">体組成ログ.md ／ Health Auto Export の zip または CSV</span>
+          <input type="file" name="file" multiple accept=".md,.markdown,.txt,.zip,.csv,text/markdown,text/plain,text/csv,application/zip" required>
           <span class="subtle" data-drop-name></span>
         </label>
-        <label class="check"><input type="checkbox" name="dry_run" value="1">保存せずに読み取り結果だけ確認する</label>
+        <label class="check"><input type="checkbox" name="dry_run" value="1"{% if dry_run %} checked{% endif %}>保存せずに読み取り結果だけ確認する</label>
         <div><button class="btn btn-primary" type="submit">{% icon "upload" 18 %}取り込む</button></div>
-        <p class="subtle">同じ日付の記録はファイルの内容で上書きします。同じファイルを何度取り込んでも結果は変わりません。</p>
+        <p class="subtle">同じ日付（ワークアウトは種類＋開始日時）の記録はファイルの内容で上書きします。同じファイルを何度取り込んでも結果は変わりません。</p>
       </form>
     </section>
 
-    {% if result %}
+    {% if results %}
     <section class="card" aria-live="polite">
-      <header class="card-head">
-        <h2>取り込み結果{% if result.dry_run %}（確認のみ・保存していません）{% endif %}</h2>
-        {% if filename %}<span class="subtle">{{ filename }}</span>{% endif %}
-      </header>
-      <dl class="result-tiles">
-        <div><dt>取り込んだ件数</dt><dd>{{ result.imported }}</dd></div>
-        <div><dt>新規</dt><dd>{{ result.created }}</dd></div>
-        <div><dt>上書き（うち値の変更）</dt><dd>{{ result.updated }}<span class="unit">（{{ result.changed }}）</span></dd></div>
-        <div><dt>未記録の日</dt><dd>{{ result.empty_days|length }}</dd></div>
-        <div{% if result.skipped %} class="is-warn"{% endif %}><dt>読み取れなかった行</dt><dd>{{ result.skipped|length }}</dd></div>
-      </dl>
-
-      {% if result.duplicates_in_file %}
-      <p class="notice">{% icon "alert" 18 %}<span>ファイル内で同じ日付が複数回出てきました（後に書かれた行を採用）：{% for d in result.duplicates_in_file %}{{ d|jdate }}{% if not forloop.last %}、{% endif %}{% endfor %}</span></p>
-      {% endif %}
-      {% if result.empty_days %}
-      <p class="notice">{% icon "alert" 18 %}<span>「未記録」の日は保存していません（既存の記録も消しません）：{% for d in result.empty_days %}{{ d|jdate }}{% if not forloop.last %}、{% endif %}{% endfor %}</span></p>
-      {% endif %}
-
-      {% if result.skipped %}
-      <h3 class="minor-head">読み取れなかった行</h3>
+      <header class="card-head"><h2>取り込み結果{% if dry_run %}（確認のみ・保存していません）{% endif %}</h2><span class="subtle">{{ results|length }}ファイル</span></header>
+      {% for note in notes %}<p class="notice">{% icon "alert" 18 %}<span>{{ note }}</span></p>{% endfor %}
       <div class="table-scroll">
-        <table class="data skipped">
-          <thead><tr><th scope="col" class="num">行</th><th scope="col">理由</th><th scope="col">内容</th></tr></thead>
+        <table class="data results">
+          <thead><tr>
+            <th scope="col">ファイル</th><th scope="col">種類</th><th scope="col" class="num">取り込み</th><th scope="col" class="num">新規</th>
+            <th scope="col" class="num">上書き（うち値の変更）</th><th scope="col" class="num">読み取れなかった行</th>
+          </tr></thead>
           <tbody>
-            {% for s in result.skipped %}
-            <tr><td class="num">{{ s.line_no }}</td><td class="reason">{{ s.reason }}</td><td class="line">{{ s.text|truncatechars:160 }}</td></tr>
+            {% for r in results %}
+            <tr>
+              <td class="filename">{{ r.name }}</td>
+              <td>{{ r.label }}</td>
+              <td class="num">{{ r.imported }}</td>
+              <td class="num">{{ r.created }}</td>
+              <td class="num">{{ r.updated }}<span class="subtle">（{{ r.changed }}）</span></td>
+              <td class="num{% if r.skipped %} delta-bad{% endif %}">{{ r.skipped|length }}</td>
+            </tr>
             {% endfor %}
           </tbody>
         </table>
       </div>
-      {% elif result.imported %}
-      <p class="subtle">すべての行を読み取れました。<a href="{% url 'body:dashboard' %}">ダッシュボードを見る →</a></p>
-      {% endif %}
+
+      {% for r in results %}
+        {% if r.notes or r.duplicates_in_file or r.empty_days or r.skipped %}
+        <h3 class="minor-head">{{ r.name }}</h3>
+        {% for note in r.notes %}<p class="notice">{% icon "alert" 18 %}<span>{{ note }}</span></p>{% endfor %}
+        {% if r.duplicates_in_file %}
+        <p class="notice">{% icon "alert" 18 %}<span>ファイル内で重複していたため後の行を採用：{% for d in r.duplicates_in_file %}{% if d.isoformat %}{{ d|jdate }}{% else %}{{ d }}{% endif %}{% if not forloop.last %}、{% endif %}{% endfor %}</span></p>
+        {% endif %}
+        {% if r.empty_days %}
+        <p class="notice">{% icon "alert" 18 %}<span>「未記録」の日は保存していません（既存の記録も消しません）：{% for d in r.empty_days %}{{ d|jdate }}{% if not forloop.last %}、{% endif %}{% endfor %}</span></p>
+        {% endif %}
+        {% if r.skipped %}
+        <div class="table-scroll">
+          <table class="data skipped">
+            <thead><tr><th scope="col" class="num">行</th><th scope="col">理由</th><th scope="col">内容</th></tr></thead>
+            <tbody>
+              {% for s in r.skipped %}<tr><td class="num">{{ s.line_no }}</td><td class="reason">{{ s.reason }}</td><td class="line">{{ s.text|truncatechars:160 }}</td></tr>{% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% endif %}
+        {% endif %}
+      {% endfor %}
+      {% if not dry_run %}<p class="subtle"><a href="{% url 'body:dashboard' %}">ダッシュボードを見る →</a></p>{% endif %}
     </section>
     {% endif %}
+
+    <section class="card">
+      <header class="card-head"><h2>取り込み済みのデータ</h2></header>
+      <table class="data">
+        <thead><tr><th scope="col">種類</th><th scope="col" class="num">件数</th><th scope="col">期間</th></tr></thead>
+        <tbody>
+          {% for st in status %}
+          <tr><th scope="row">{{ st.label }}</th><td class="num">{{ st.count|num:0 }}</td>
+            <td>{% if st.count %}{{ st.first|date:"Y/m/d" }} 〜 {{ st.last|date:"Y/m/d" }}{% else %}—{% endif %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
   </div>
 
   <aside class="card help">
-    <h3>読み取れる書き方</h3>
+    <h3>Health Auto Export（日次データ・ワークアウト）</h3>
+    <p>エクスポートの zip をそのまま選べます。中の次の2種類だけを取り込み、心拍数の詳細やルート（.gpx）などは無視します。CSV を単体で選んでもかまいません。</p>
+    <ul>
+      <li><code>HealthAutoExport-…csv</code>：日次データ（日付で上書き）</li>
+      <li><code>Workouts-…csv</code>：ワークアウト（種類＋開始日時で上書き）</li>
+    </ul>
+    <p>列は列名で探すので、アプリの設定で列が増減・並べ替えされても読めます。エクスポートの最終日は途中のデータなので、次回の取り込みで上書きされます。</p>
+
+    <h3>体組成ログ.md</h3>
     <p>「| YYYY-MM-DD |」で始まる表の行を探して読みます。表の行でも、箇条書きの中に書いた行でも読めます。</p>
 <pre class="sample">| 2026-09-18 | 83.0 kg | 28.7 | 26.6% | 57.8 kg | 3.2 kg | 14.0 | 1,720 kcal | 44歳 | 52.1% |
 * **10/01**: `| 2026-10-01 | 81.4 kg | 28.2 | 25.8% | ... | 52.4% |`
 | 2026-09-21 | 未記録 | - | - | - | - | - | - | - | - |</pre>
-    <h3>列の順番</h3>
-    <ol>
-      <li>日付</li>
-      {% for c in columns %}<li>{{ c.1 }}</li>{% endfor %}
-    </ol>
-    <h3>読み取りのルール</h3>
-    <ul>
-      <li>Markdown のエスケープ（<code>\</code>）、<code>`</code>、<code>*</code> は取り除いてから読みます</li>
-      <li>単位（kg・%・kcal・歳）とカンマは無視します</li>
-      <li>「未記録」「-」は空欄として扱います。すべて空欄の行は保存しません</li>
-      <li>読み取れない行は飛ばし、上の結果に行番号と理由を表示します</li>
-    </ul>
+    <p>列の順番：日付・{% for c in columns %}{{ c.1 }}{% if not forloop.last %}・{% endif %}{% endfor %}</p>
+
     <h3>コマンドで取り込む場合</h3>
-    <pre class="sample">python manage.py import_body_md 体組成ログ.md --user {{ user.username }}</pre>
+    <pre class="sample">python manage.py import_health_export エクスポート.zip --user {{ user.username }}
+python manage.py import_body_md 体組成ログ.md --user {{ user.username }}</pre>
   </aside>
 </div>
 {% endblock %}

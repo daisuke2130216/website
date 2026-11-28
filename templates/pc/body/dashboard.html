@@ -2,7 +2,8 @@
 {% load static body_tags %}
 {% comment %}
   PC用ダッシュボード。ビューから受け取る context はスマホ用と同じ。
-  ここでは「期間（period）」「推移グラフ（chart）」「週/月の比較表（weekly / monthly）」を中心に使う。
+  ここでは「期間（period）」「推移グラフ（chart）」「ワークアウト一覧（workouts）」「週/月の比較表（weekly / monthly）」を中心に使う。
+  エネルギーは DB では kJ。表示はサービス層で kcal（÷4.184）に換算済み。
 {% endcomment %}
 {% block title %}ダッシュボード{% endblock %}
 
@@ -39,14 +40,14 @@
     <p class="delta delta-{{ s.body_fat.change|tone:'down' }}">{% trend_icon s.body_fat.change %}{{ s.body_fat.change|signed }}pt <span class="subtle">{{ s.body_fat.first|num }}% から</span></p>
   </article>
   <article class="card tile">
-    <h2 class="tile-label">筋肉量</h2>
-    <p class="tile-value">{{ s.muscle.last|num }}<span class="unit">kg</span></p>
-    <p class="delta delta-{{ s.muscle.change|tone:'up' }}">{% trend_icon s.muscle.change %}{{ s.muscle.change|signed }}kg <span class="subtle">{{ s.muscle.first|num }}kg から</span></p>
+    <h2 class="tile-label">歩数（日平均）</h2>
+    <p class="tile-value">{{ s.steps_avg|num:0 }}<span class="unit">歩</span></p>
+    <p class="subtle">安静時心拍数 平均 {{ s.resting_hr_avg|num:1 }}bpm</p>
   </article>
   <article class="card tile">
-    <h2 class="tile-label">運動（週あたり）</h2>
+    <h2 class="tile-label">エクササイズ（週あたり）</h2>
     <p class="tile-value">{{ s.exercise_per_week|num:0 }}<span class="unit">分</span></p>
-    <p class="subtle">合計 {{ s.exercise_total|minutes }}・{{ s.exercise_days }}日・{{ s.distance_total|num }}km</p>
+    <p class="subtle">合計 {{ s.exercise_total|minutes }}・ワークアウト {{ s.workout_count }}回・{{ s.workout_km|num }}km</p>
   </article>
   <article class="card tile">
     <h2 class="tile-label">睡眠（平均）</h2>
@@ -90,27 +91,61 @@
     <div class="chart"><canvas id="chart-fat" role="img" aria-label="体脂肪率の推移"></canvas></div>
   </section>
   <section class="card">
-    <header class="card-head">
-      <h2>運動時間</h2>
-      <ul class="legend" id="exercise-legend"></ul>
-    </header>
-    <div class="chart"><canvas id="chart-exercise" role="img" aria-label="種類別の運動時間（分）"></canvas></div>
+    <header class="card-head"><h2>エクササイズ時間</h2><span class="subtle" data-unit-exercise>分 / 日</span></header>
+    <div class="chart"><canvas id="chart-exercise" role="img" aria-label="Apple のエクササイズ時間（分）"></canvas></div>
   </section>
   <section class="card">
+    <header class="card-head"><h2>歩数</h2><span class="subtle" data-unit-steps>歩 / 日</span></header>
+    <div class="chart"><canvas id="chart-steps" role="img" aria-label="歩数の推移"></canvas></div>
+  </section>
+  <section class="card span-2">
     <header class="card-head">
-      <h2>睡眠時間</h2>
-      <ul class="legend"><li><span class="key key-box s1"></span>睡眠</li><li><span class="key key-rule"></span>目標 {{ sleep_goal|num }}時間</li></ul>
+      <h2>睡眠時間 <span class="subtle" data-unit-sleep></span></h2>
+      <ul class="legend">
+        <li><span class="key key-box s1"></span>コア</li><li><span class="key key-box s2"></span>深い</li><li><span class="key key-box s3"></span>REM</li>
+        <li><span class="key key-box s0"></span>内訳なし</li><li><span class="key key-rule"></span>目標 {{ sleep_goal|num }}時間</li>
+      </ul>
     </header>
-    <div class="chart"><canvas id="chart-sleep" role="img" aria-label="睡眠時間の推移"></canvas></div>
+    <div class="chart"><canvas id="chart-sleep" role="img" aria-label="睡眠時間の合計と内訳（コア・深い・REM）"></canvas></div>
   </section>
 </div>
+
+{# ------------------------------------------------------------ ワークアウト一覧 #}
+<section class="card workouts">
+  <header class="card-head">
+    <h2>ワークアウト</h2>
+    <span class="subtle">期間内 {{ workouts.total }}件{% if workouts.total > workouts.limit %}（新しい {{ workouts.limit }}件を表示）{% endif %}</span>
+  </header>
+  {% if workouts.items %}
+  <div class="table-scroll workout-scroll">
+    <table class="data">
+      <thead><tr>
+        <th scope="col">日時</th><th scope="col">種類</th><th scope="col" class="num">時間</th>
+        <th scope="col" class="num">距離</th><th scope="col" class="num">平均心拍</th><th scope="col" class="num">消費</th>
+      </tr></thead>
+      <tbody>
+        {% for w in workouts.items %}
+        <tr>
+          <td>{{ w.start|date:"n/j" }}<span class="subtle">({{ w.start|date:"D" }})</span> {{ w.start|date:"H:i" }}</td>
+          <td>{{ w.kind }}</td>
+          <td class="num">{{ w.duration_s|hms }}</td>
+          <td class="num">{% if w.distance_km %}{{ w.distance_km|num:2 }}<span class="unit-sm">km</span>{% else %}—{% endif %}</td>
+          <td class="num">{% if w.avg_hr %}{{ w.avg_hr|num:0 }}<span class="unit-sm">bpm</span>{% else %}—{% endif %}</td>
+          <td class="num">{% if w.active_kcal is not None %}{{ w.active_kcal|num:1 }}<span class="unit-sm">kcal</span>{% else %}—{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="empty">この期間のワークアウトはありません。</p>{% endif %}
+</section>
 
 {# ------------------------------------------------------------ 週・月の比較表 #}
 <section class="card" data-tabs>
   <header class="card-head">
     <div>
       <h2>比較表</h2>
-      <p class="subtle">平均値と、ひとつ前の週・月との差。<span class="tone-good">緑</span>は目標に近づいた変化（体重・体脂肪率は減少、運動・睡眠は増加）。</p>
+      <p class="subtle">平均値（エクササイズとワークアウトは合計）と、ひとつ前の週・月との差。<span class="tone-good">緑</span>は目標に近づいた変化（体重・体脂肪率・安静時心拍は減少、歩数・エクササイズ・睡眠は増加）。</p>
     </div>
     <div class="segmented" role="tablist" aria-label="集計単位">
       <button type="button" role="tab" aria-selected="true" aria-controls="tab-week" id="tabbtn-week">週ごと</button>

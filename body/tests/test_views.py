@@ -7,7 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from body.models import BodyComposition, Exercise
+from body.models import BodyComposition, DailyHealth, Workout
 
 
 class LoginRequiredTests(TestCase):
@@ -73,7 +73,8 @@ class SeedCommandTests(TestCase):
         self.assertIn("パスワード", out.getvalue())  # 新規ユーザーにはランダムなパスワードを表示
         user = User.objects.get(username="sample")
         self.assertGreater(BodyComposition.objects.filter(user=user).count(), 20)
-        self.assertTrue(Exercise.objects.filter(user=user).exists())
+        self.assertEqual(DailyHealth.objects.filter(user=user).count(), 30)
+        self.assertTrue(Workout.objects.filter(user=user).exists())
         first = list(BodyComposition.objects.filter(user=user).values_list("date", "weight"))
 
         call_command("seed_sample", user="sample", days=30, stdout=StringIO())  # 作り直しても重複しない・同じ結果

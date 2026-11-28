@@ -121,6 +121,7 @@ input::placeholder { color: var(--ink-3); }
 .kind-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; flex: none; }
 .s1 { --kind: var(--s1); } .s2 { --kind: var(--s2); } .s3 { --kind: var(--s3); }
 .s4 { --kind: var(--s4); } .s5 { --kind: var(--s5); } .s6 { --kind: var(--s6); }
+.s0 { --kind: var(--axis); }  /* 「内訳なし」など、系列ではない残りの部分 */
 .kind-dot, .key-dot, .key-box { background: var(--kind, var(--s1)); }
 .key-line { background: var(--kind, var(--s1)); }
 

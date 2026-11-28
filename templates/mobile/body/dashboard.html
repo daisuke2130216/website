@@ -10,12 +10,39 @@
 {% block heading %}{{ today|jdate }}{% endblock %}
 
 {% block content %}
-{% with s=snapshot row=snapshot.row b=snapshot.latest_body %}
+{% with s=snapshot b=snapshot.latest_body h=snapshot.health %}
 
-<section class="m-card today">
-  <div class="today-head">
-    <h2 class="m-section-title">{% if snapshot.latest_is_today %}今日の体組成{% elif b %}最新の体組成 <span class="subtle">{{ b.date|jdate }}</span>{% else %}体組成{% endif %}</h2>
+{# ------------------------------------------------------------ 活動・睡眠（Health Auto Export） #}
+<section class="m-card">
+  <h2 class="m-section-title">
+    {% if s.health_is_today %}今日の活動と睡眠{% elif h %}最新の活動と睡眠 <span class="subtle">{{ s.health_date|jdate }}</span>{% else %}活動と睡眠{% endif %}
+  </h2>
+  {% if h %}
+  <div class="health-grid">
+    <div><span class="m-stat-label">歩数</span><p class="m-stat-value">{{ h.steps|num:0 }}<span class="unit">歩</span></p></div>
+    <div><span class="m-stat-label">エクササイズ</span><p class="m-stat-value">{{ h.exercise_min|num:0 }}<span class="unit">分</span></p></div>
+    <div><span class="m-stat-label">睡眠</span><p class="m-stat-value">{% if h.sleep is not None %}{{ h.sleep|hours_hm }}{% else %}—{% endif %}</p></div>
+    <div><span class="m-stat-label">安静時心拍数</span><p class="m-stat-value">{{ h.resting_hr|num:0 }}<span class="unit">bpm</span></p></div>
   </div>
+  {% if h.sleep is not None and h.sleep_core is not None %}
+  <div class="sleep-bar" role="img" aria-label="睡眠の内訳：コア {{ h.sleep_core|hours_hm }}、深い {{ h.sleep_deep|hours_hm }}、REM {{ h.sleep_rem|hours_hm }}">
+    <span class="s1" style="flex-grow: {{ h.sleep_core }}"></span><span class="s2" style="flex-grow: {{ h.sleep_deep|default:0 }}"></span><span class="s3" style="flex-grow: {{ h.sleep_rem|default:0 }}"></span>
+  </div>
+  <ul class="sleep-legend">
+    <li><span class="key-box s1"></span>コア {{ h.sleep_core|hours_hm }}</li>
+    <li><span class="key-box s2"></span>深い {{ h.sleep_deep|hours_hm }}</li>
+    <li><span class="key-box s3"></span>REM {{ h.sleep_rem|hours_hm }}</li>
+  </ul>
+  {% endif %}
+  {% if s.health_is_today %}<p class="subtle trend-foot">今日の分は途中のデータです（次回の取り込みで更新されます）。</p>{% endif %}
+  {% else %}
+  <p class="empty">まだデータがありません。PCの「データ取り込み」から Health Auto Export のファイルを取り込んでください。</p>
+  {% endif %}
+</section>
+
+{# ------------------------------------------------------------ 体組成 #}
+<section class="m-card today">
+  <h2 class="m-section-title">{% if s.latest_is_today %}今日の体組成{% elif b %}最新の体組成 <span class="subtle">{{ b.date|jdate }}</span>{% else %}体組成{% endif %}</h2>
   {% if b %}
   <p class="today-weight">{{ b.weight|num }}<span class="unit">kg</span></p>
   <p class="delta delta-{{ s.weight_change|tone:'down' }}">{% trend_icon s.weight_change %}前回比 {{ s.weight_change|signed }}kg</p>
@@ -33,22 +60,6 @@
   {% endif %}
 </section>
 
-<div class="m-pair">
-  <section class="m-card m-stat">
-    <h2 class="m-stat-label">睡眠</h2>
-    {% if row.sleep is not None %}
-      <p class="m-stat-value">{{ row.sleep|num }}<span class="unit">時間</span></p>
-    {% else %}<p class="m-stat-value is-empty">未記録</p>{% endif %}
-  </section>
-  <section class="m-card m-stat">
-    <h2 class="m-stat-label">今日の運動</h2>
-    {% if row.exercise_minutes %}
-      <p class="m-stat-value">{{ row.exercise_minutes }}<span class="unit">分</span></p>
-      <p class="m-stat-note">{% for e in row.exercises %}{{ e.get_kind_display }}{% if not forloop.last %}・{% endif %}{% endfor %}</p>
-    {% else %}<p class="m-stat-value is-empty">未記録</p>{% endif %}
-  </section>
-</div>
-
 {# ------------------------------------------------------------ 直近7日 #}
 {% with t=trend %}
 <section class="m-card">
@@ -65,7 +76,12 @@
       <span class="delta delta-{{ t.body_fat.change|tone:'down' }}">{% trend_icon t.body_fat.change %}{{ t.body_fat.change|signed }}pt</span>
     </li>
     <li>
-      <div class="trend-label"><span>運動 合計</span><strong>{{ t.exercise.total|minutes }}</strong></div>
+      <div class="trend-label"><span>歩数 日平均</span><strong>{{ t.steps.avg|num:0 }}<small>歩</small></strong></div>
+      {% sparkline t.steps.spark kind="bar" %}
+      <span class="delta delta-{{ t.steps.change|tone:'up' }}">{% trend_icon t.steps.change %}{{ t.steps.change|signed:0 }}</span>
+    </li>
+    <li>
+      <div class="trend-label"><span>エクササイズ 合計</span><strong>{{ t.exercise.total|minutes }}</strong></div>
       {% sparkline t.exercise.spark kind="bar" %}
       <span class="delta delta-{{ t.exercise.change|tone:'up' }}">{% trend_icon t.exercise.change %}{{ t.exercise.change|signed:0 }}分</span>
     </li>
@@ -74,20 +90,25 @@
       {% sparkline t.sleep.spark %}
       <span class="delta delta-{{ t.sleep.change|tone:'up' }}">{% trend_icon t.sleep.change %}{{ t.sleep.change|signed }}h</span>
     </li>
+    <li>
+      <div class="trend-label"><span>安静時心拍 平均</span><strong>{{ t.resting_hr.avg|num:0 }}<small>bpm</small></strong></div>
+      {% sparkline t.resting_hr.spark %}
+      <span class="delta delta-{{ t.resting_hr.change|tone:'down' }}">{% trend_icon t.resting_hr.change %}{{ t.resting_hr.change|signed }}</span>
+    </li>
   </ul>
-  <p class="subtle trend-foot">体重・体脂肪率は期間の最初と最後の記録の差。運動は合計、睡眠は平均の差。運動した日 {{ t.exercise.active_days }}/7日。</p>
+  <p class="subtle trend-foot">体重・体脂肪率は期間の最初と最後の記録の差。エクササイズは合計、ほかは平均の差。</p>
 </section>
 
 <section class="m-card">
   <h2 class="m-section-title">日ごとの記録</h2>
   <table class="m-days">
-    <thead><tr><th scope="col">日付</th><th scope="col">体重</th><th scope="col">運動</th><th scope="col">睡眠</th></tr></thead>
+    <thead><tr><th scope="col">日付</th><th scope="col">体重</th><th scope="col">歩数</th><th scope="col">睡眠</th></tr></thead>
     <tbody>
       {% for r in t.rows reversed %}
       <tr>
         <th scope="row">{{ r.date|jdate }}</th>
         <td>{{ r.weight|num }}</td>
-        <td>{% if r.exercise_minutes %}{{ r.exercise_minutes }}分{% else %}—{% endif %}</td>
+        <td>{{ r.steps|num:0 }}</td>
         <td>{{ r.sleep|num }}</td>
       </tr>
       {% endfor %}

@@ -2,7 +2,7 @@ from django import template
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
-from body.services import KIND_SLOTS
+from body.importers.health_export import kj_to_kcal
 
 register = template.Library()
 
@@ -46,7 +46,7 @@ def minutes(value):
     """75 → 1時間15分"""
     if value is None:
         return DASH
-    value = int(value)
+    value = int(round(float(value)))
     h, m = divmod(value, 60)
     if h and m:
         return f"{h}時間{m}分"
@@ -71,8 +71,30 @@ def metric(value, digits=1):
 
 
 @register.filter
-def kind_slot(kind):
-    return KIND_SLOTS.get(kind, len(KIND_SLOTS))
+def kcal(kj):
+    """kJ（保存値）→ kcal（表示、小数1桁）。換算は kJ ÷ 4.184。"""
+    value = kj_to_kcal(kj)
+    return DASH if value is None else f"{value:,.1f}"
+
+
+@register.filter
+def hms(seconds):
+    """767 → 12:47、3725 → 1:02:05（ワークアウトの時間）。"""
+    if seconds is None:
+        return DASH
+    h, rest = divmod(int(seconds), 3600)
+    m, s = divmod(rest, 60)
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
+@register.filter
+def hours_hm(hours):
+    """7.25 → 7時間15分（睡眠）。"""
+    if hours is None:
+        return DASH
+    total = round(float(hours) * 60)
+    h, m = divmod(total, 60)
+    return f"{h}時間{m:02d}分"
 
 
 @register.filter
