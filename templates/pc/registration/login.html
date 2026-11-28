@@ -1,0 +1,9 @@
+{% extends "pc/base.html" %}
+{% block title %}ログイン{% endblock %}
+{% block content %}
+<section class="card login-card">
+  <h1>ログイン</h1>
+  <p class="subtle">体づくりダッシュボードを見るにはログインしてください。</p>
+  {% include "partials/login_form.html" %}
+</section>
+{% endblock %}

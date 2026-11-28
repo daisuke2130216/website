@@ -1,92 +1,109 @@
-# ServiceDesk Insight
+# BodyLog（体づくりダッシュボード）
 
-Django で作った IT サービスデスク（ヘルプデスク）運用ダッシュボードです。
-チケットの起票・解決の推移、SLA 達成率、バックログ、担当者別の実績を 1 画面で確認できます。
-データは `seed_demo` コマンドで生成する架空のデモデータです。
-
-## 画面
-
-| 画面 | URL | 内容 |
-|---|---|---|
-| ダッシュボード | `/` | KPI（SLA達成率・起票/解決数・バックログ・解決時間・初回応答・満足度）、推移グラフ、カテゴリ別、チーム別SLA、曜日×時間帯ヒートマップ、受付チャネル、要対応チケット、担当者別実績 |
-| チケット一覧 | `/tickets/` | キーワード・ステータス・優先度・カテゴリ・チーム・SLA で絞り込み、並べ替え、ページ送り、CSV ダウンロード（Excel で開ける BOM 付き UTF-8） |
-| チケット詳細 | `/tickets/INC-000123/` | SLA の消化状況、対応履歴タイムライン、同じ依頼者の最近のチケット |
-| API | `/api/summary/?days=30&team=infrastructure` | ダッシュボードと同じ集計を JSON で返す |
-| 管理画面 | `/admin/` | Django admin（データの登録・編集） |
-
-ダッシュボードは期間（7/30/90/180 日）とチームで切り替えられます。どの指標も「直前の同じ長さの期間」と比較します。
+体組成・運動・睡眠を記録して推移を見る Django アプリです。
+**同じビュー・同じデータから、PC用とスマホ用のテンプレートを作り分ける**方法の学習を目的にしています。
 
 ## 起動方法
 
-Python 3.12 以上。
+Python 3.12 以上（Django 5.2）。
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python manage.py migrate
-python manage.py seed_demo          # 1 年分のデモデータ（約 6,000 件）を生成
-python manage.py createsuperuser    # 管理画面を使う場合
+python manage.py seed_sample --password 'お好きなパスワード'   # ユーザー demo と180日分のサンプルデータ
 python manage.py runserver
 ```
 
-http://127.0.0.1:8000/ を開きます。
+http://127.0.0.1:8000/ を開き、`demo` / 指定したパスワードでログインします。
 
-`seed_demo` は既存データを置き換えます。`--seed` で別のデータセット、`--days` で期間を変えられます（同じ seed なら同じデータ）。
-データは実行時点を基準に生成するので、日が経ったら再実行すると「今日」までのデータになります。
+- `--password` を省略すると、新規ユーザーにはランダムなパスワードを作って表示します
+- `--user taro` で別ユーザー、`--days 60` で日数、`--seed 2` で別パターンのデータ
+- 指定ユーザーの記録は作り直されます（他のユーザーの記録はそのまま）
+- 管理画面を使う場合は `python manage.py createsuperuser`
+
+スマホから同じ LAN 内で確認する場合：
+
+```bash
+DJANGO_ALLOWED_HOSTS=192.168.x.x python manage.py runserver 0.0.0.0:8000
+```
+
+## 画面
+
+| URL | PC表示 | スマホ表示 |
+|---|---|---|
+| `/` | 期間指定の推移グラフ4種（体重＋7日平均・体脂肪率・運動時間（種類別）・睡眠時間）、期間のまとめ、週ごと／月ごとの比較表 | 今日の数値（体重・体脂肪率・筋肉量・睡眠・運動）、直近7日の傾向（前の7日と比較）、日ごとの記録 |
+| `/?range=30` `/?range=180` `/?range=365` | 期間のプリセット（既定は90日） | （同じ画面） |
+| `/?start=2026-09-01&end=2026-11-30` | 任意の期間 | （同じ画面） |
+| `/record/` | 今日の記録の入力・修正＋最近14日の一覧 | 今日の記録をすばやく入力（数値テンキー、よく使う値のボタン） |
+| `/record/2026-11-27/` | 指定した日の記録 | 同左 |
+| `/login/` `/logout/` | ログイン／ログアウト（Django 標準） | 同左 |
+| `/admin/` | Django 管理画面 | — |
+
+どのページも URL に `?view=pc` / `?view=mobile` を付けると表示を手動で切り替えられます（`?view=auto` で自動判定に戻す）。画面下部にも切替リンクがあります。
+
+## PC用とスマホ用の切り替えの仕組み
+
+```
+リクエスト → DeviceMiddleware → ビュー → render_for_device()
+              request.device を決める   同じ context   templates/pc/… か templates/mobile/… を選ぶ
+```
+
+1. **判定**（`body/device.py` の `DeviceMiddleware`、判定はここ1か所だけ）
+   1. `?view=pc` / `?view=mobile` があればそれに従い、cookie に保存
+   2. cookie があればそれに従う（手動切替を次のページでも維持）
+   3. なければ User-Agent に `iPhone`、`Android … Mobile` などがあるかで判定（タブレットは PC 扱い）
+2. **ビュー**（`body/views.py`）は端末を気にせず同じ context を作る
+3. **テンプレート選択**：`render_for_device(request, "body/dashboard.html", context)` が
+   `["mobile/body/dashboard.html", "body/dashboard.html"]` のような候補リストを Django の `render()` に渡す。
+   `render()` は候補を順に探して最初に見つかったものを使う。クラスビュー（ログイン画面）は `DeviceTemplateMixin` で同じことをしている
+4. 同じ URL でも端末で HTML が変わるので、レスポンスに `Vary: User-Agent, Cookie` を付けてキャッシュの取り違えを防ぐ
+
+CSS のメディアクエリ（画面幅で見た目だけ変える方式）にしなかったのは、PC とスマホで**見せる内容自体が違う**ためです。スマホ用ページはグラフのライブラリを読み込まず、傾向はサーバーで作る小さな SVG で表示しています。
+
+```
+templates/
+  partials/            PC・スマホ共通の部品（メッセージ、切替リンク、ログインフォーム）
+  pc/base.html         PC用レイアウト（上部ナビ）＋ pc.css
+  pc/body/…            PC用の画面
+  mobile/base.html     スマホ用レイアウト（下部タブバー）＋ mobile.css
+  mobile/body/…        スマホ用の画面
+static/css/base.css    共通の色・部品
+```
+
+## データ
+
+| モデル | 項目 | 重複の扱い |
+|---|---|---|
+| `BodyComposition` 体組成 | 日付、体重、体脂肪率、筋肉量、メモ | 1ユーザー1日1件（DB の一意制約）。保存すると上書き |
+| `Sleep` 睡眠 | 日付（起床日）、睡眠時間 | 1ユーザー1日1件 |
+| `Exercise` 運動 | 日付、種類（ウォーク・ラン・坂ダッシュ・筋トレ・バイク・その他）、時間（分）、距離（km・任意） | 1日に何件でも |
+
+記録はログインユーザーごとに分かれていて、他人の記録は表示・削除できません。
+入力フォームで空欄にした項目は「変更しない」扱いです（入力し忘れで記録が消えないように）。消すときは削除ボタンを使います。
+
+## 認証
+
+`settings.py` の `LoginRequiredMiddleware`（Django 5.1 以降の標準機能）で、**全画面をログイン必須**にしています。
+ビューごとに `@login_required` を付ける方式と違い、新しく足したビューで付け忘れることがありません。ログインは30日間有効です。
 
 ## テスト
 
 ```bash
-python manage.py test helpdesk
+python manage.py test body
 ```
 
-## 指標の定義
+端末判定（User-Agent・手動切替・cookie・Vary ヘッダー）、ログイン必須、1日1件の制約、集計、入力・削除、他ユーザーの記録の保護、サンプルデータ生成を確認しています。
 
-正本は `helpdesk/services.py` の先頭コメントです。
-
-| 指標 | 定義 |
-|---|---|
-| SLA達成率 | 期間内に解決したチケットのうち、SLA 期限内に解決した割合。目標 90% |
-| 起票数 / 解決数 | 期間内に起票 / 解決されたチケット数 |
-| 未解決バックログ | 期間末時点で未解決のチケット数 |
-| 解決時間 | 期間内に解決したチケットの、起票から解決までの時間の中央値 |
-| 初回応答 | 期間内に起票したチケットの、起票から初回応答までの時間の中央値 |
-| 満足度 | 期間内に解決したチケットの満足度（1〜5）の平均 |
-
-SLA 期限は起票日時 + 優先度ごとの目標時間（P1: 4 時間 / P2: 24 時間 / P3: 72 時間 / P4: 120 時間、暦時間）。
-目標時間は `helpdesk/models.py` の `SLA_TARGET_HOURS` で変更できます（変更後に起票されたチケット、または優先度を変えたチケットから反映）。
-
-## 構成
-
-```
-config/                 Django 設定（環境変数で本番/開発を切替）
-helpdesk/
-  models.py             Team / Agent / Category / Ticket / TicketEvent
-  services.py           集計ロジック（画面・API・テストで共通）
-  views.py, forms.py    画面、絞り込み、CSV
-  templatetags/         表示用フィルタ（時間表示、スパークライン SVG など）
-  management/commands/seed_demo.py   デモデータ生成
-  tests/                モデル・集計・画面・データ生成のテスト
-templates/              HTML テンプレート
-static/                 CSS / JS / Chart.js（CDN 不要で動くよう同梱）
-```
-
-### 設計上の判断
-
-- **集計は `services.py` に集約**：HTML・JSON API・テストが同じ関数を使うので、画面と API の数値がずれない。
-- **SLA 期限はチケットに保存**：期限を毎回 SQL で計算せず、`resolved_at <= sla_due_at` の比較だけで集計できる。
-- **デモデータは営業時間で処理が進む**：P1 以外は平日 9〜18 時のみ作業が進むため、金曜夕方の起票が SLA を落とす・週末にバックログが溜まる、といった実際の傾向が出る。2 週間前にネットワーク障害による問い合わせ急増も入れている。
-- **グラフの色**：カテゴリ色は色覚多様性に配慮した検証済みの順序（青・橙・緑青・黄）、量は単一色相の濃淡、状態（達成/注意/要改善）は色だけでなくアイコンとラベルでも表示。各グラフに「表で見る」を用意。
-- **ライト/ダークテーマ**：OS 設定に追従し、右上のボタンで切替（ブラウザに保存）。
-
-## 本番運用
+## 外部公開するとき
 
 ```bash
 export DJANGO_DEBUG=false
 export DJANGO_SECRET_KEY='<十分に長いランダム文字列>'
-export DJANGO_ALLOWED_HOSTS=desk.example.com
+export DJANGO_ALLOWED_HOSTS=body.example.com
+export DJANGO_CSRF_TRUSTED_ORIGINS=https://body.example.com
 python manage.py collectstatic --noinput
-gunicorn config.wsgi   # など任意の WSGI サーバー
+gunicorn config.wsgi
 ```
 
-静的ファイルは WhiteNoise が配信します。HTTPS 関連は `DJANGO_SECURE_SSL_REDIRECT`、`DJANGO_HSTS_SECONDS`、`DJANGO_BEHIND_PROXY`、`DJANGO_CSRF_TRUSTED_ORIGINS` で設定します（`config/settings.py` 冒頭参照）。
+静的ファイルは WhiteNoise が配信します。HTTPS 化の設定（`DJANGO_SECURE_SSL_REDIRECT` など）は `config/settings.py` の冒頭を参照してください。

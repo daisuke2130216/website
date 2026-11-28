@@ -1,5 +1,5 @@
 """
-Django settings for the ServiceDesk Insight project.
+Django settings for the BodyLog project (体づくりダッシュボード).
 
 Values that differ between environments are read from environment variables so
 the same file works for local development and production:
@@ -54,21 +54,29 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
-    "django.contrib.humanize",
-    "helpdesk",
+    "body",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
-    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.locale.LocaleMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # Every view requires a logged-in user unless it is explicitly marked with
+    # @login_not_required (Django's LoginView already is). Safer than adding
+    # @login_required to each view: a new view can't be exposed by forgetting it.
+    "django.contrib.auth.middleware.LoginRequiredMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    # Decides "pc" or "mobile" for each request (see body/device.py).
+    "body.device.DeviceMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+if not DEBUG:
+    # 本番では静的ファイル（CSS/JS）を WhiteNoise が配信する。開発中は runserver が配信する。
+    MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
 
 ROOT_URLCONF = "config.urls"
 
@@ -82,6 +90,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "body.device.device_context",
             ],
         },
     },
@@ -122,6 +131,12 @@ STORAGES = {
 }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+LOGIN_URL = "login"
+LOGIN_REDIRECT_URL = "body:dashboard"
+LOGOUT_REDIRECT_URL = "login"
+# Stay logged in on the phone for 30 days.
+SESSION_COOKIE_AGE = 60 * 60 * 24 * 30
 
 if not DEBUG:
     SECURE_CONTENT_TYPE_NOSNIFF = True

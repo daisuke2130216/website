@@ -1,0 +1,110 @@
+{% extends "pc/base.html" %}
+{% load static body_tags %}
+{% comment %}
+  PC用ダッシュボード。ビューから受け取る context はスマホ用と同じ。
+  ここでは「期間（period）」「推移グラフ（chart）」「週/月の比較表（weekly / monthly）」を中心に使う。
+{% endcomment %}
+{% block title %}ダッシュボード{% endblock %}
+
+{% block content %}
+{% with s=summary %}
+<div class="page-head">
+  <div>
+    <h1>体づくりダッシュボード</h1>
+    <p class="subtle">{{ period.start|jdate:"full" }} 〜 {{ period.end|jdate:"full" }}（{{ period.days }}日間・体重の記録 {{ s.recorded_days }}日）</p>
+  </div>
+  <form class="period-form" method="get">
+    <div class="segmented" role="group" aria-label="期間のプリセット">
+      {% for p in presets %}
+        <a href="?range={{ p }}" {% if period.preset == p %}aria-current="true"{% endif %}>{% if p == 365 %}1年{% else %}{{ p }}日{% endif %}</a>
+      {% endfor %}
+    </div>
+    <label class="date-field"><span class="visually-hidden">開始日</span><input type="date" name="start" value="{{ period.start.isoformat }}" max="{{ today.isoformat }}"></label>
+    <span class="subtle">〜</span>
+    <label class="date-field"><span class="visually-hidden">終了日</span><input type="date" name="end" value="{{ period.end.isoformat }}" max="{{ today.isoformat }}"></label>
+    <button class="btn" type="submit">表示</button>
+  </form>
+</div>
+
+{# ------------------------------------------------------------ 期間のまとめ #}
+<section class="tiles" aria-label="期間のまとめ">
+  <article class="card tile">
+    <h2 class="tile-label">体重</h2>
+    <p class="tile-value">{{ s.weight.last|num }}<span class="unit">kg</span></p>
+    <p class="delta delta-{{ s.weight.change|tone:'down' }}">{% trend_icon s.weight.change %}{{ s.weight.change|signed }}kg <span class="subtle">期間の初め {{ s.weight.first|num }}kg から</span></p>
+  </article>
+  <article class="card tile">
+    <h2 class="tile-label">体脂肪率</h2>
+    <p class="tile-value">{{ s.body_fat.last|num }}<span class="unit">%</span></p>
+    <p class="delta delta-{{ s.body_fat.change|tone:'down' }}">{% trend_icon s.body_fat.change %}{{ s.body_fat.change|signed }}pt <span class="subtle">{{ s.body_fat.first|num }}% から</span></p>
+  </article>
+  <article class="card tile">
+    <h2 class="tile-label">筋肉量</h2>
+    <p class="tile-value">{{ s.muscle.last|num }}<span class="unit">kg</span></p>
+    <p class="delta delta-{{ s.muscle.change|tone:'up' }}">{% trend_icon s.muscle.change %}{{ s.muscle.change|signed }}kg <span class="subtle">{{ s.muscle.first|num }}kg から</span></p>
+  </article>
+  <article class="card tile">
+    <h2 class="tile-label">運動（週あたり）</h2>
+    <p class="tile-value">{{ s.exercise_per_week|num:0 }}<span class="unit">分</span></p>
+    <p class="subtle">合計 {{ s.exercise_total|minutes }}・{{ s.exercise_days }}日・{{ s.distance_total|num }}km</p>
+  </article>
+  <article class="card tile">
+    <h2 class="tile-label">睡眠（平均）</h2>
+    <p class="tile-value">{{ s.sleep_avg|num }}<span class="unit">時間</span></p>
+    <p class="subtle">目標 {{ sleep_goal|num }}時間・6時間未満 {{ s.sleep_short_nights }}日</p>
+  </article>
+</section>
+
+{# ------------------------------------------------------------ 推移グラフ（4つを並べる。単位が違うので1つのグラフに重ねない） #}
+<div class="chart-grid">
+  <section class="card">
+    <header class="card-head">
+      <h2>体重</h2>
+      <ul class="legend"><li><span class="key key-dot s1"></span>日々の記録</li><li><span class="key key-line s1"></span>7日平均</li></ul>
+    </header>
+    <div class="chart"><canvas id="chart-weight" role="img" aria-label="体重の推移"></canvas></div>
+  </section>
+  <section class="card">
+    <header class="card-head"><h2>体脂肪率</h2><span class="subtle">%</span></header>
+    <div class="chart"><canvas id="chart-fat" role="img" aria-label="体脂肪率の推移"></canvas></div>
+  </section>
+  <section class="card">
+    <header class="card-head">
+      <h2>運動時間</h2>
+      <ul class="legend" id="exercise-legend"></ul>
+    </header>
+    <div class="chart"><canvas id="chart-exercise" role="img" aria-label="種類別の運動時間（分）"></canvas></div>
+  </section>
+  <section class="card">
+    <header class="card-head">
+      <h2>睡眠時間</h2>
+      <ul class="legend"><li><span class="key key-box s1"></span>睡眠</li><li><span class="key key-rule"></span>目標 {{ sleep_goal|num }}時間</li></ul>
+    </header>
+    <div class="chart"><canvas id="chart-sleep" role="img" aria-label="睡眠時間の推移"></canvas></div>
+  </section>
+</div>
+
+{# ------------------------------------------------------------ 週・月の比較表 #}
+<section class="card" data-tabs>
+  <header class="card-head">
+    <div>
+      <h2>比較表</h2>
+      <p class="subtle">平均値と、ひとつ前の週・月との差。<span class="tone-good">緑</span>は目標に近づいた変化（体重・体脂肪率は減少、運動・睡眠は増加）。</p>
+    </div>
+    <div class="segmented" role="tablist" aria-label="集計単位">
+      <button type="button" role="tab" aria-selected="true" aria-controls="tab-week" id="tabbtn-week">週ごと</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="tab-month" id="tabbtn-month">月ごと</button>
+    </div>
+  </header>
+  {% include "pc/body/_compare_table.html" with rows=weekly unit="週" panel_id="tab-week" %}
+  {% include "pc/body/_compare_table.html" with rows=monthly unit="月" panel_id="tab-month" %}
+</section>
+{% endwith %}
+
+{{ chart|json_script:"chart-data" }}
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'vendor/chartjs/chart.umd.min.js' %}" defer></script>
+<script src="{% static 'js/charts.js' %}" defer></script>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% load static body_tags %}<!doctype html>
+{# スマホ用の共通レイアウト。1カラム＋画面下のタブバー（親指で届く位置に主要操作を置く）。 #}
+<html lang="ja" data-device="mobile">
+<head>
+  {% include "partials/head.html" %}
+  <meta name="theme-color" content="#257de0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>{% block title %}{% endblock %} | BodyLog</title>
+  <link rel="stylesheet" href="{% static 'css/mobile.css' %}">
+</head>
+<body{% if user.is_authenticated %} class="has-tabbar"{% endif %}>
+  <header class="m-header">
+    <h1 class="m-title">{% block heading %}BodyLog{% endblock %}</h1>
+    {% include "partials/theme_toggle.html" %}
+  </header>
+  <main class="m-main">
+    {% include "partials/messages.html" %}
+    {% block content %}{% endblock %}
+    <footer class="m-footer">
+      {% include "partials/device_switch.html" %}
+      {% if user.is_authenticated %}
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link-button" type="submit">{% icon "logout" 16 %}ログアウト（{{ user.username }}）</button></form>
+      {% endif %}
+    </footer>
+  </main>
+  {% if user.is_authenticated %}
+  {% with name=request.resolver_match.url_name %}
+  <nav class="tabbar" aria-label="メイン">
+    <a href="{% url 'body:dashboard' %}" {% if name == 'dashboard' %}aria-current="page"{% endif %}>{% icon "home" 24 %}<span>ホーム</span></a>
+    <a href="{% url 'body:record' %}" {% if name == 'record' or name == 'record_day' %}aria-current="page"{% endif %}>{% icon "plus" 24 %}<span>記録</span></a>
+  </nav>
+  {% endwith %}
+  {% endif %}
+  <script src="{% static 'js/app.js' %}" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

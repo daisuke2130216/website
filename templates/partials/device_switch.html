@@ -1,0 +1,14 @@
+{% load body_tags %}
+{% comment %}
+  PC表示 / スマホ表示の手動切替リンク。?view=… を付けて同じページを開き直すと
+  DeviceMiddleware が cookie に保存する（body/device.py 参照）。
+{% endcomment %}
+<p class="device-switch">
+  {% if device == "mobile" %}
+    <a href="{{ request.path }}?view=pc">{% icon "monitor" 16 %}PC表示に切り替え</a>
+  {% else %}
+    <a href="{{ request.path }}?view=mobile">{% icon "phone" 16 %}スマホ表示に切り替え</a>
+  {% endif %}
+  {% if device_is_manual %}<a href="{{ request.path }}?view=auto">自動判定に戻す</a>{% endif %}
+  <span class="device-note">現在：{% if device == "mobile" %}スマホ表示{% else %}PC表示{% endif %}（{% if device_is_manual %}手動で選択{% else %}端末から自動判定{% endif %}）</span>
+</p>

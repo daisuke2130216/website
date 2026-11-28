@@ -1,0 +1,121 @@
+{% extends "pc/base.html" %}
+{% load body_tags %}
+{% comment %}
+  PC用の記録画面。フォームと保存処理はスマホ用と共通（views.record / forms.py）。
+  PCでは画面が広いので、右側に最近14日の記録一覧を並べ、過去の日の修正もしやすくしている。
+{% endcomment %}
+{% block title %}記録 {{ day|jdate }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>記録する</h1>
+    <p class="subtle">体組成・睡眠は1日1件（保存すると上書き）、運動は何件でも追加できます。</p>
+  </div>
+  <nav class="day-nav" aria-label="日付の移動">
+    <a class="btn btn-icon" href="{% url 'body:record_day' prev_day.isoformat %}" aria-label="前の日">{% icon "chev-left" 18 %}</a>
+    <strong>{{ day|jdate:"full" }}</strong>
+    {% if next_day %}<a class="btn btn-icon" href="{% url 'body:record_day' next_day.isoformat %}" aria-label="次の日">{% icon "chev-right" 18 %}</a>{% else %}<span class="btn btn-icon is-disabled" aria-hidden="true">{% icon "chev-right" 18 %}</span>{% endif %}
+    {% if not is_today %}<a class="btn" href="{% url 'body:record' %}">今日へ</a>{% endif %}
+  </nav>
+</div>
+
+<div class="record-layout">
+  <div class="stack">
+    {% with f=daily_form %}
+    <form method="post" class="card" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="action" value="daily">
+      <header class="card-head"><h2>体組成・睡眠</h2>{% if last_body %}<span class="subtle">前回 {{ last_body.date|jdate }}：{{ last_body.weight|num }}kg / {{ last_body.body_fat|num }}% / {{ last_body.muscle_mass|num }}kg</span>{% endif %}</header>
+      {% if f.non_field_errors %}<div class="form-error" role="alert">{{ f.non_field_errors|join:" " }}</div>{% endif %}
+      <div class="form-grid">
+        {% for field in f %}
+        <label class="field{% if field.name == 'memo' %} field-wide{% endif %}">
+          <span class="field-label">{{ field.label }}</span>
+          {% if field.name == "memo" %}{{ field }}{% else %}
+          <span class="input-unit">{{ field }}<span>{% if field.name == "body_fat" %}%{% elif field.name == "sleep_hours" %}時間{% else %}kg{% endif %}</span></span>
+          {% endif %}
+          {% for e in field.errors %}<span class="field-error">{{ e }}</span>{% endfor %}
+        </label>
+        {% endfor %}
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-primary" type="submit">{% icon "check" 18 %}保存する</button>
+        <span class="subtle">空欄の項目は変更しません。睡眠は{{ day|jdate }}の朝に起きた分。</span>
+      </div>
+    </form>
+    {% endwith %}
+
+    <section class="card">
+      <header class="card-head"><h2>運動</h2><span class="subtle">{{ exercises|length }}件</span></header>
+      {% if exercises %}
+      <table class="data">
+        <thead><tr><th scope="col">種類</th><th scope="col" class="num">時間</th><th scope="col" class="num">距離</th><th scope="col"><span class="visually-hidden">操作</span></th></tr></thead>
+        <tbody>
+          {% for e in exercises %}
+          <tr>
+            <td><span class="kind-dot s{{ e.kind|kind_slot }}" aria-hidden="true"></span>{{ e.get_kind_display }}</td>
+            <td class="num">{{ e.minutes }}分</td>
+            <td class="num">{% if e.distance_km %}{{ e.distance_km|num:2 }}km{% else %}—{% endif %}</td>
+            <td class="actions">
+              <form method="post" action="{% url 'body:delete_exercise' e.pk %}" data-confirm="{{ e.get_kind_display }} {{ e.minutes }}分を削除しますか？">{% csrf_token %}<button class="btn btn-ghost btn-sm" type="submit">{% icon "trash" 16 %}削除</button></form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+
+      {% with f=exercise_form %}
+      <form method="post" class="ex-form-pc" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="action" value="exercise">
+        <fieldset class="field ex-kind">
+          <legend class="field-label">種類</legend>
+          <div class="chip-radios">{% for radio in f.kind %}<label class="chip-radio">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>{% endfor %}</div>
+        </fieldset>
+        <label class="field">
+          <span class="field-label">時間</span>
+          <span class="input-unit"><input id="ex-minutes" type="number" name="minutes" inputmode="numeric" min="1" max="600" value="{{ f.minutes.value|default_if_none:'' }}"><span>分</span></span>
+          {% for e in f.minutes.errors %}<span class="field-error">{{ e }}</span>{% endfor %}
+        </label>
+        <label class="field">
+          <span class="field-label">距離（任意）</span>
+          <span class="input-unit"><input type="number" name="distance_km" step="0.01" min="0" value="{{ f.distance_km.value|default_if_none:'' }}"><span>km</span></span>
+          {% for e in f.distance_km.errors %}<span class="field-error">{{ e }}</span>{% endfor %}
+        </label>
+        <button class="btn btn-secondary" type="submit">{% icon "plus" 18 %}追加</button>
+      </form>
+      {% endwith %}
+    </section>
+
+    {% if has_body or has_sleep %}
+    <section class="card danger-zone">
+      <header class="card-head"><h2>この日の記録を削除</h2></header>
+      <div class="danger-actions">
+        {% if has_body %}<form method="post" action="{% url 'body:delete_daily' day.isoformat 'body' %}" data-confirm="{{ day|jdate }}の体組成を削除しますか？">{% csrf_token %}<button class="btn btn-ghost btn-sm" type="submit">{% icon "trash" 16 %}体組成を削除</button></form>{% endif %}
+        {% if has_sleep %}<form method="post" action="{% url 'body:delete_daily' day.isoformat 'sleep' %}" data-confirm="{{ day|jdate }}の睡眠を削除しますか？">{% csrf_token %}<button class="btn btn-ghost btn-sm" type="submit">{% icon "trash" 16 %}睡眠を削除</button></form>{% endif %}
+      </div>
+    </section>
+    {% endif %}
+  </div>
+
+  <aside class="card recent">
+    <header class="card-head"><h2>最近14日の記録</h2></header>
+    <table class="data">
+      <thead><tr><th scope="col">日付</th><th scope="col" class="num">体重</th><th scope="col" class="num">体脂肪</th><th scope="col" class="num">運動</th><th scope="col" class="num">睡眠</th></tr></thead>
+      <tbody>
+        {% for r in recent %}
+        <tr{% if r.date == day %} class="is-current"{% endif %}>
+          <th scope="row"><a href="{% url 'body:record_day' r.date.isoformat %}">{{ r.date|jdate }}</a></th>
+          <td class="num">{{ r.weight|num }}</td>
+          <td class="num">{{ r.body_fat|num }}</td>
+          <td class="num">{% if r.exercise_minutes %}{{ r.exercise_minutes }}分{% else %}—{% endif %}</td>
+          <td class="num">{{ r.sleep|num }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </aside>
+</div>
+{% endblock %}

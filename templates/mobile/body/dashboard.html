@@ -1,0 +1,99 @@
+{% extends "mobile/base.html" %}
+{% load body_tags %}
+{% comment %}
+  スマホ用ホーム。ビューから受け取る context は PC用と同じだが、
+  ここでは「今日の数値（snapshot）」と「直近7日の傾向（trend）」だけを使う。
+  グラフ用JS（Chart.js）は読み込まず、傾向はサーバー側で作る小さなSVGで見せる。
+{% endcomment %}
+{% block title %}ホーム{% endblock %}
+{% block heading %}{{ today|jdate }}{% endblock %}
+
+{% block content %}
+{% with s=snapshot row=snapshot.row b=snapshot.latest_body %}
+
+<section class="m-card today">
+  <div class="today-head">
+    <h2 class="m-section-title">{% if snapshot.latest_is_today %}今日の体組成{% elif b %}最新の体組成 <span class="subtle">{{ b.date|jdate }}</span>{% else %}体組成{% endif %}</h2>
+  </div>
+  {% if b %}
+  <p class="today-weight">{{ b.weight|num }}<span class="unit">kg</span></p>
+  <p class="delta delta-{{ s.weight_change|tone:'down' }}">{% trend_icon s.weight_change %}前回比 {{ s.weight_change|signed }}kg</p>
+  <dl class="today-sub">
+    <div><dt>体脂肪率</dt><dd>{{ b.body_fat|num }}<span class="unit">%</span></dd></div>
+    <div><dt>筋肉量</dt><dd>{{ b.muscle_mass|num }}<span class="unit">kg</span></dd></div>
+  </dl>
+  {% if b.memo %}<p class="memo">“{{ b.memo }}”</p>{% endif %}
+  {% else %}
+  <p class="empty">まだ記録がありません。</p>
+  {% endif %}
+</section>
+
+<div class="m-pair">
+  <section class="m-card m-stat">
+    <h2 class="m-stat-label">睡眠</h2>
+    {% if row.sleep is not None %}
+      <p class="m-stat-value">{{ row.sleep|num }}<span class="unit">時間</span></p>
+    {% else %}<p class="m-stat-value is-empty">未記録</p>{% endif %}
+  </section>
+  <section class="m-card m-stat">
+    <h2 class="m-stat-label">今日の運動</h2>
+    {% if row.exercise_minutes %}
+      <p class="m-stat-value">{{ row.exercise_minutes }}<span class="unit">分</span></p>
+      <p class="m-stat-note">{% for e in row.exercises %}{{ e.get_kind_display }}{% if not forloop.last %}・{% endif %}{% endfor %}</p>
+    {% else %}<p class="m-stat-value is-empty">未記録</p>{% endif %}
+  </section>
+</div>
+
+<a class="btn btn-primary btn-block btn-lg" href="{% url 'body:record' %}">
+  {% icon "plus" 22 %}{% if snapshot.latest_is_today %}今日の記録を追加・修正{% else %}今日の記録を入力{% endif %}
+</a>
+
+{# ------------------------------------------------------------ 直近7日 #}
+{% with t=trend %}
+<section class="m-card">
+  <h2 class="m-section-title">直近7日の傾向 <span class="subtle">前の7日と比較</span></h2>
+  <ul class="trend-list">
+    <li>
+      <div class="trend-label"><span>体重</span><strong>{{ t.weight.last|num }}<small>kg</small></strong></div>
+      {% sparkline t.weight.spark %}
+      <span class="delta delta-{{ t.weight.change|tone:'down' }}">{% trend_icon t.weight.change %}{{ t.weight.change|signed }}kg</span>
+    </li>
+    <li>
+      <div class="trend-label"><span>体脂肪率</span><strong>{{ t.body_fat.last|num }}<small>%</small></strong></div>
+      {% sparkline t.body_fat.spark %}
+      <span class="delta delta-{{ t.body_fat.change|tone:'down' }}">{% trend_icon t.body_fat.change %}{{ t.body_fat.change|signed }}pt</span>
+    </li>
+    <li>
+      <div class="trend-label"><span>運動 合計</span><strong>{{ t.exercise.total|minutes }}</strong></div>
+      {% sparkline t.exercise.spark kind="bar" %}
+      <span class="delta delta-{{ t.exercise.change|tone:'up' }}">{% trend_icon t.exercise.change %}{{ t.exercise.change|signed:0 }}分</span>
+    </li>
+    <li>
+      <div class="trend-label"><span>睡眠 平均</span><strong>{{ t.sleep.avg|num }}<small>時間</small></strong></div>
+      {% sparkline t.sleep.spark %}
+      <span class="delta delta-{{ t.sleep.change|tone:'up' }}">{% trend_icon t.sleep.change %}{{ t.sleep.change|signed }}h</span>
+    </li>
+  </ul>
+  <p class="subtle trend-foot">体重・体脂肪率は期間の最初と最後の記録の差。運動は合計、睡眠は平均の差。運動した日 {{ t.exercise.active_days }}/7日。</p>
+</section>
+
+<section class="m-card">
+  <h2 class="m-section-title">日ごとの記録</h2>
+  <table class="m-days">
+    <thead><tr><th scope="col">日付</th><th scope="col">体重</th><th scope="col">運動</th><th scope="col">睡眠</th></tr></thead>
+    <tbody>
+      {% for r in t.rows reversed %}
+      <tr>
+        <th scope="row"><a href="{% url 'body:record_day' r.date.isoformat %}">{{ r.date|jdate }}</a></th>
+        <td>{{ r.weight|num }}</td>
+        <td>{% if r.exercise_minutes %}{{ r.exercise_minutes }}分{% else %}—{% endif %}</td>
+        <td>{{ r.sleep|num }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endwith %}
+
+{% endwith %}
+{% endblock %}

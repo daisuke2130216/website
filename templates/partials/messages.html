@@ -1,0 +1,6 @@
+{% load body_tags %}
+{% if messages %}
+<div class="messages" role="status">
+  {% for m in messages %}<p class="message message-{{ m.tags }}">{% icon "check" 18 %}<span>{{ m }}</span></p>{% endfor %}
+</div>
+{% endif %}

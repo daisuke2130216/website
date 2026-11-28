@@ -1,0 +1,41 @@
+{% load static body_tags %}<!doctype html>
+{# PC用の共通レイアウト。上部ナビゲーション＋広いコンテンツ領域。 #}
+<html lang="ja" data-device="pc">
+<head>
+  {% include "partials/head.html" %}
+  <title>{% block title %}{% endblock %} | BodyLog</title>
+  <link rel="stylesheet" href="{% static 'css/pc.css' %}">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="{% url 'body:dashboard' %}">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" width="28" height="28"><rect width="32" height="32" rx="8"/><path d="M7 18h5l3-7 3 12 3-5h4"/></svg></span>
+        <span>Body<strong>Log</strong></span>
+      </a>
+      {% if user.is_authenticated %}
+      {% with name=request.resolver_match.url_name %}
+      <nav class="nav" aria-label="メイン">
+        <a href="{% url 'body:dashboard' %}" {% if name == 'dashboard' %}aria-current="page"{% endif %}>{% icon "chart" 18 %}ダッシュボード</a>
+        <a href="{% url 'body:record' %}" {% if name == 'record' or name == 'record_day' %}aria-current="page"{% endif %}>{% icon "plus" 18 %}記録する</a>
+        {% if user.is_staff %}<a href="{% url 'admin:index' %}">管理</a>{% endif %}
+      </nav>
+      <div class="topbar-user">
+        <span class="subtle">{{ user.username }}</span>
+        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="btn btn-ghost btn-sm" type="submit">{% icon "logout" 16 %}ログアウト</button></form>
+      </div>
+      {% endwith %}
+      {% endif %}
+      {% include "partials/theme_toggle.html" %}
+    </div>
+  </header>
+  <main class="page">
+    {% include "partials/messages.html" %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="footer">{% include "partials/device_switch.html" %}</footer>
+  <div class="tooltip" role="tooltip" hidden></div>
+  <script src="{% static 'js/app.js' %}" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
