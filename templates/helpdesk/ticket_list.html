@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% load helpdesk_tags %}
+
+{% block title %}チケット一覧{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>チケット一覧</h1>
+    <p class="subtle">{{ page.paginator.count|num }} 件{% if page.paginator.count %}（{{ page.start_index|num }}–{{ page.end_index|num }} 件目を表示）{% endif %}</p>
+  </div>
+  <a class="btn" href="{% url 'helpdesk:ticket_export' %}{% query page=None %}" download>
+    <svg class="icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8M4.5 7L8 10.5 11.5 7M3 13.5h10"/></svg>
+    CSVダウンロード
+  </a>
+</div>
+
+<form class="card filter-panel" method="get">
+  <div class="filter-grid">
+    {% for field in form %}{% if not field.is_hidden %}
+    <label class="field{% if field.name == 'q' %} field-wide{% endif %}">
+      <span class="field-label">{{ field.label }}</span>
+      {{ field }}
+    </label>
+    {% endif %}{% endfor %}
+    {{ form.sort }}
+  </div>
+  <div class="filter-actions">
+    <button class="btn btn-primary" type="submit">絞り込む</button>
+    <a class="btn btn-ghost" href="{% url 'helpdesk:ticket_list' %}">条件をクリア</a>
+  </div>
+</form>
+
+<section class="card">
+  <div class="table-scroll">
+    <table class="data">
+      <thead>
+        <tr>
+          <th scope="col">{% sort_link "number" "番号" %}</th>
+          <th scope="col">件名</th>
+          <th scope="col">{% sort_link "priority" "優先度" %}</th>
+          <th scope="col">ステータス</th>
+          <th scope="col">カテゴリ</th>
+          <th scope="col">チーム / 担当</th>
+          <th scope="col">{% sort_link "created" "起票" %}</th>
+          <th scope="col">{% sort_link "due" "SLA期限" %}</th>
+          <th scope="col">SLA</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in page %}
+        <tr>
+          <td class="mono"><a href="{{ t.get_absolute_url }}">{{ t.number }}</a></td>
+          <td class="truncate"><a href="{{ t.get_absolute_url }}">{{ t.title }}</a><span class="subtle row-sub">{{ t.requester }}</span></td>
+          <td><span class="{{ t.priority|priority_class }}">P{{ t.priority }}</span></td>
+          <td><span class="status status-{{ t.status }}">{{ t.get_status_display }}</span></td>
+          <td>{{ t.category.name }}</td>
+          <td>{{ t.team.name }}<span class="subtle row-sub">{{ t.assignee.name|default:"未割当" }}</span></td>
+          <td class="num">{{ t.created_at|date:"Y/m/d H:i" }}</td>
+          <td class="num">{{ t.sla_due_at|date:"m/d H:i" }}</td>
+          <td>{% ticket_sla_badge t now %}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="9" class="empty">条件に一致するチケットはありません。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if page.has_other_pages %}
+  <nav class="pager" aria-label="ページ送り">
+    {% if page.has_previous %}<a href="{% query page=page.previous_page_number %}" rel="prev">← 前へ</a>{% else %}<span class="is-disabled">← 前へ</span>{% endif %}
+    <span class="pager-pages">
+      {% for n in elided %}
+        {% if n == page.paginator.ELLIPSIS %}<span class="ellipsis">…</span>
+        {% elif n == page.number %}<span aria-current="page">{{ n }}</span>
+        {% else %}<a href="{% query page=n %}">{{ n }}</a>{% endif %}
+      {% endfor %}
+    </span>
+    {% if page.has_next %}<a href="{% query page=page.next_page_number %}" rel="next">次へ →</a>{% else %}<span class="is-disabled">次へ →</span>{% endif %}
+  </nav>
+  {% endif %}
+</section>
+{% endblock %}

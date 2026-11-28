@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% load helpdesk_tags %}
+
+{% block title %}{{ ticket.number }}{% endblock %}
+
+{% block content %}
+<nav class="breadcrumb" aria-label="パンくず">
+  <a href="{% url 'helpdesk:ticket_list' %}">チケット一覧</a><span aria-hidden="true">/</span><span>{{ ticket.number }}</span>
+</nav>
+
+<div class="page-head">
+  <div>
+    <p class="mono subtle">{{ ticket.number }}</p>
+    <h1>{{ ticket.title }}</h1>
+    <p class="chips">
+      <span class="{{ ticket.priority|priority_class }}">{{ ticket.get_priority_display }}</span>
+      <span class="status status-{{ ticket.status }}">{{ ticket.get_status_display }}</span>
+      {% sla_badge sla_state %}
+    </p>
+  </div>
+  <a class="btn btn-ghost" href="{% url 'admin:helpdesk_ticket_change' ticket.pk %}">管理画面で編集</a>
+</div>
+
+<div class="grid">
+  <div class="span-8 stack">
+    <section class="card">
+      <header class="card-head"><h2>内容</h2></header>
+      <p class="prose">{{ ticket.description|linebreaksbr }}</p>
+    </section>
+
+    <section class="card">
+      <header class="card-head"><h2>対応履歴</h2><span class="subtle">{{ events|length }} 件</span></header>
+      <ol class="timeline">
+        {% for e in events %}
+        <li class="timeline-item kind-{{ e.kind }}">
+          <span class="timeline-dot" aria-hidden="true"></span>
+          <div>
+            <p class="timeline-meta"><strong>{{ e.get_kind_display }}</strong><span>{{ e.actor }}</span><time datetime="{{ e.created_at|date:'c' }}">{{ e.created_at|date:"Y/m/d H:i" }}</time></p>
+            {% if e.message %}<p class="timeline-msg">{{ e.message }}</p>{% endif %}
+          </div>
+        </li>
+        {% empty %}<li class="empty">履歴はありません。</li>
+        {% endfor %}
+      </ol>
+    </section>
+  </div>
+
+  <aside class="span-4 stack">
+    <section class="card">
+      <header class="card-head"><h2>SLA</h2></header>
+      <div class="meter meter-{% if sla_state == 'met' or sla_state == 'on_track' %}good{% elif sla_state == 'at_risk' %}warning{% else %}critical{% endif %}"
+           role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ sla_used_pct|stringformat:'.0f' }}" aria-label="SLA期限に対する経過時間の割合">
+        <span class="meter-fill" style="width: {% if sla_used_pct > 100 %}100{% else %}{{ sla_used_pct|stringformat:'.2f' }}{% endif %}%"></span>
+      </div>
+      <p class="subtle meter-caption">期限までの時間の {{ sla_used_pct|num:0 }}% を経過{% if ticket.resolved_at %}して解決{% endif %}</p>
+      <dl class="props">
+        <div><dt>SLA期限</dt><dd>{{ ticket.sla_due_at|date:"Y/m/d H:i" }}{% if ticket.is_open %}<span class="subtle">（{{ ticket.sla_due_at|timesince_ja:now }}）</span>{% endif %}</dd></div>
+        <div><dt>経過時間</dt><dd>{{ elapsed_hours|duration }}</dd></div>
+        {% if ticket.resolution_hours is not None %}<div><dt>解決時間</dt><dd>{{ ticket.resolution_hours|duration }}</dd></div>{% endif %}
+      </dl>
+    </section>
+
+    <section class="card">
+      <header class="card-head"><h2>詳細</h2></header>
+      <dl class="props">
+        <div><dt>依頼者</dt><dd>{{ ticket.requester }}</dd></div>
+        <div><dt>カテゴリ</dt><dd><a href="{% url 'helpdesk:ticket_list' %}?category={{ ticket.category.slug }}">{{ ticket.category.name }}</a></dd></div>
+        <div><dt>チーム</dt><dd><a href="{% url 'helpdesk:dashboard' %}?team={{ ticket.team.slug }}">{{ ticket.team.name }}</a></dd></div>
+        <div><dt>担当者</dt><dd>{{ ticket.assignee.name|default:"未割当" }}</dd></div>
+        <div><dt>受付チャネル</dt><dd>{{ ticket.get_channel_display }}</dd></div>
+        <div><dt>起票</dt><dd>{{ ticket.created_at|date:"Y/m/d H:i" }}</dd></div>
+        <div><dt>初回応答</dt><dd>{{ ticket.first_response_at|date:"Y/m/d H:i"|default:"—" }}</dd></div>
+        <div><dt>解決</dt><dd>{{ ticket.resolved_at|date:"Y/m/d H:i"|default:"—" }}</dd></div>
+        <div><dt>満足度</dt><dd>{% if ticket.satisfaction %}<span class="stars" aria-label="5段階中 {{ ticket.satisfaction }}">{% for i in "12345" %}<span class="{% if forloop.counter <= ticket.satisfaction %}on{% endif %}" aria-hidden="true">★</span>{% endfor %}</span>{% else %}—{% endif %}</dd></div>
+      </dl>
+    </section>
+
+    {% if related %}
+    <section class="card">
+      <header class="card-head"><h2>同じ依頼者の最近のチケット</h2></header>
+      <ul class="related">
+        {% for r in related %}
+        <li><a href="{{ r.get_absolute_url }}"><span class="mono">{{ r.number }}</span>{{ r.title }}</a><span class="subtle">{{ r.created_at|date:"Y/m/d" }}・{{ r.category.name }}</span></li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

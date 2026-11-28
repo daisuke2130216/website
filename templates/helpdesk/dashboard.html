@@ -1,0 +1,344 @@
+{% extends "base.html" %}
+{% load static helpdesk_tags %}
+
+{% block title %}ダッシュボード{% endblock %}
+
+{% block content %}
+{% with k=data.kpis %}
+<div class="page-head">
+  <div>
+    <h1>サービスデスク運用ダッシュボード</h1>
+    <p class="subtle">{{ period.label }}（{{ days }}日間）{% if team %}・{{ team.name }}{% else %}・全チーム{% endif %}　<span class="asof">{{ now|date:"Y/m/d H:i" }} 時点</span></p>
+  </div>
+  <form class="filters" method="get" data-autosubmit>
+    <fieldset class="segmented" aria-label="集計期間">
+      {% for d in period_choices %}
+        <label class="segmented-item">
+          <input type="radio" name="days" value="{{ d }}" {% if d == days %}checked{% endif %}>
+          <span>{{ d }}日</span>
+        </label>
+      {% endfor %}
+    </fieldset>
+    <label class="select">
+      <span class="visually-hidden">チーム</span>
+      <select name="team">
+        <option value="">全チーム</option>
+        {% for t in teams %}<option value="{{ t.slug }}" {% if team and t.pk == team.pk %}selected{% endif %}>{{ t.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <noscript><button class="btn" type="submit">適用</button></noscript>
+  </form>
+</div>
+
+{# ------------------------------------------------------------------ KPIs #}
+<section class="kpi-row" aria-label="主要指標">
+  <article class="card hero">
+    {% with t=k.sla %}
+    <header class="card-head">
+      <h2>{{ t.label }}</h2>
+      <span class="subtle">目標 {{ sla_target|num }}%</span>
+    </header>
+    <p class="hero-value">{{ t.value|num:1 }}<span class="unit">%</span></p>
+    <p class="delta delta-{{ t.tone }}">{% delta_icon t %}<span>{% delta t %}</span><span class="subtle">前期間比</span></p>
+    <dl class="hero-facts">
+      <div><dt>期限内に解決</dt><dd>{{ sla_met|num }}<span class="unit">件</span></dd></div>
+      <div><dt>期限超過で解決</dt><dd>{{ sla_missed|num }}<span class="unit">件</span></dd></div>
+      <div><dt>現在の期限超過</dt><dd><a href="{% url 'helpdesk:ticket_list' %}?sla=overdue&sort=due{% if team %}&team={{ team.slug }}{% endif %}">{{ overdue_now|num }}</a><span class="unit">件</span></dd></div>
+    </dl>
+    {% if t.value is not None %}
+    <div class="meter meter-{% if t.value >= sla_target %}good{% elif t.value >= 80 %}warning{% else %}critical{% endif %}"
+         role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ t.value|stringformat:'.1f' }}" aria-label="SLA達成率">
+      <span class="meter-fill" style="width: {{ t.value|stringformat:'.2f' }}%"></span>
+      <span class="meter-target" style="left: {{ sla_target|stringformat:'.2f' }}%" data-tip="目標 {{ sla_target|num }}%"></span>
+    </div>
+    <p class="hero-note">
+      {% if t.value >= sla_target %}{% icon "check" "tone-good" %}目標を達成しています
+      {% else %}{% icon "alert" "tone-critical" %}目標まで あと <strong>{{ sla_target|subtract:t.value|num:1 }}pt</strong>
+      {% endif %}
+    </p>
+    {% endif %}
+    {% endwith %}
+  </article>
+
+  <div class="tiles">
+    {% for key in "created resolved backlog resolution first_response csat"|split_words %}
+    {% with t=k|get:key %}
+    <article class="card tile">
+      <h2 class="tile-label">{{ t.label }}</h2>
+      <p class="tile-value">
+        {% if t.unit == "時間" %}{{ t.value|duration }}
+        {% elif t.unit == "件" %}{{ t.value|num }}<span class="unit">件</span>
+        {% else %}{{ t.value|num:2 }}<span class="unit">{{ t.unit }}</span>{% endif %}
+      </p>
+      <div class="tile-foot">
+        <p class="delta delta-{{ t.tone }}">{% delta_icon t %}<span>{% delta t %}</span></p>
+        {% sparkline t.spark %}
+      </div>
+    </article>
+    {% endwith %}
+    {% endfor %}
+  </div>
+</section>
+
+{# ------------------------------------------------------------------ Trend + backlog #}
+<div class="grid">
+  <section class="card span-8">
+    <header class="card-head">
+      <div>
+        <h2>起票数と解決数の推移</h2>
+        <p class="subtle">{% if data.trend.granularity == "week" %}週次（月曜始まり）{% else %}日次{% endif %}・起票が解決を上回るとバックログが増えます</p>
+      </div>
+      <ul class="legend" aria-label="凡例">
+        <li><span class="key key-line s1"></span>起票</li>
+        <li><span class="key key-line s2"></span>解決</li>
+      </ul>
+    </header>
+    <div class="chart" style="height: 280px"><canvas id="trendChart" role="img" aria-label="起票数と解決数の推移グラフ。数値は下の表でも確認できます。"></canvas></div>
+    <details class="table-view">
+      <summary>表で見る</summary>
+      <div class="table-scroll">
+        <table class="data">
+          <thead><tr><th scope="col">期間</th><th scope="col" class="num">起票</th><th scope="col" class="num">解決</th><th scope="col" class="num">差分</th></tr></thead>
+          <tbody>
+          {% for label in data.trend.labels %}
+            {% with c=data.trend.created|get:forloop.counter0 r=data.trend.resolved|get:forloop.counter0 %}
+            <tr><th scope="row">{{ label }}</th><td class="num">{{ c }}</td><td class="num">{{ r }}</td><td class="num">{{ c|subtract:r|signed }}</td></tr>
+            {% endwith %}
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <section class="card span-4">
+    <header class="card-head">
+      <div>
+        <h2>未解決バックログ</h2>
+        <p class="subtle">現在 {{ open_total|num }} 件・優先度別</p>
+      </div>
+      <a class="link" href="{% url 'helpdesk:ticket_list' %}?status=open{% if team %}&team={{ team.slug }}{% endif %}">一覧 →</a>
+    </header>
+    {% if open_total %}
+    <div class="segbar" role="img" aria-label="優先度別の未解決件数：{% for p in data.priority %}{{ p.label }} {{ p.count }}件{% if not forloop.last %}、{% endif %}{% endfor %}">
+      {% for p in data.priority %}{% if p.count %}
+        <a class="segbar-part prio-fill-{{ p.value }}" style="flex-grow: {{ p.count }}"
+           href="{% url 'helpdesk:ticket_list' %}?status=open&priority={{ p.value }}{% if team %}&team={{ team.slug }}{% endif %}"
+           data-tip="{{ p.label }}：{{ p.count }}件（{{ p.share|num:0 }}%）" data-fit>
+          <span>{{ p.count }}</span>
+        </a>
+      {% endif %}{% endfor %}
+    </div>
+    {% endif %}
+    <ul class="legend legend-row">
+      {% for p in data.priority %}<li><span class="key key-box prio-fill-{{ p.value }}"></span>{{ p.label }}</li>{% endfor %}
+    </ul>
+    <dl class="status-strip">
+      {% for s in data.status %}
+      <div><dt>{{ s.label }}</dt><dd>{{ s.count|num }}</dd></div>
+      {% endfor %}
+    </dl>
+    <h3 class="minor-head">経過日数</h3>
+    <div class="chart" style="height: 148px"><canvas id="agingChart" role="img" aria-label="未解決チケットの経過日数分布"></canvas></div>
+    <details class="table-view">
+      <summary>表で見る</summary>
+      <table class="data">
+        <thead><tr><th scope="col">経過</th><th scope="col" class="num">件数</th></tr></thead>
+        <tbody>{% for a in data.aging %}<tr><th scope="row">{{ a.label }}</th><td class="num">{{ a.count }}</td></tr>{% endfor %}</tbody>
+      </table>
+    </details>
+  </section>
+
+  {# ---------------------------------------------------------------- Category + teams #}
+  <section class="card span-6">
+    <header class="card-head">
+      <div>
+        <h2>カテゴリ別の起票数</h2>
+        <p class="subtle">期間内に起票されたチケット</p>
+      </div>
+    </header>
+    <div class="chart" style="height: {{ data.categories|length|chart_height }}px"><canvas id="categoryChart" role="img" aria-label="カテゴリ別の起票数の横棒グラフ"></canvas></div>
+    <details class="table-view">
+      <summary>表で見る（SLA達成率つき）</summary>
+      <table class="data">
+        <thead><tr><th scope="col">カテゴリ</th><th scope="col" class="num">起票</th><th scope="col" class="num">構成比</th><th scope="col" class="num">SLA達成率</th></tr></thead>
+        <tbody>
+        {% for c in data.categories %}
+          <tr>
+            <th scope="row"><a href="{% url 'helpdesk:ticket_list' %}?category={{ c.slug }}{% if team %}&team={{ team.slug }}{% endif %}">{{ c.name }}</a></th>
+            <td class="num">{{ c.count|num }}</td><td class="num">{{ c.share|num:1 }}%</td><td class="num">{{ c.sla|num:1 }}{% if c.sla is not None %}%{% endif %}</td>
+          </tr>
+        {% empty %}<tr><td colspan="4" class="empty">データがありません</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </details>
+  </section>
+
+  <section class="card span-6">
+    <header class="card-head">
+      <div>
+        <h2>チーム別 SLA達成率</h2>
+        <p class="subtle">期間内に解決したチケット・縦線は目標 {{ sla_target|num }}%</p>
+      </div>
+    </header>
+    <ul class="meters">
+      {% for t in data.teams %}
+      <li class="meter-row">
+        <div class="meter-label">
+          <a href="?days={{ days }}&team={{ t.slug }}">{{ t.name }}</a>
+          <span class="badge badge-{% if t.level == 'good' %}good{% elif t.level == 'warning' %}warning{% elif t.level == 'critical' %}critical{% else %}neutral{% endif %}">
+            {% if t.level == 'good' %}{% icon "check" %}目標達成{% elif t.level == 'warning' %}{% icon "clock" %}注意{% elif t.level == 'critical' %}{% icon "alert" %}要改善{% else %}{% icon "minus" %}対象なし{% endif %}
+          </span>
+        </div>
+        <div class="meter meter-{{ t.level }}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ t.rate|default:0|stringformat:'.1f' }}" aria-label="{{ t.name }} のSLA達成率"
+             data-tip="{{ t.name }}：{{ t.met }} / {{ t.total }} 件が期限内">
+          <span class="meter-fill" style="width: {{ t.rate|default:0|stringformat:'.2f' }}%"></span>
+          <span class="meter-target" style="left: {{ sla_target|stringformat:'.2f' }}%"></span>
+        </div>
+        <span class="meter-value">{{ t.rate|num:1 }}{% if t.rate is not None %}<span class="unit">%</span>{% endif %}</span>
+      </li>
+      {% empty %}<li class="empty">データがありません</li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  {# ---------------------------------------------------------------- Heatmap + channels #}
+  <section class="card span-8">
+    <header class="card-head">
+      <div>
+        <h2>曜日×時間帯の起票数</h2>
+        <p class="subtle">人員配置の検討用・色が濃いほど多い</p>
+      </div>
+      <div class="scale" aria-hidden="true">
+        <span>少</span>{% for i in heat_steps %}<i class="heat-{{ i }}"></i>{% endfor %}<span>多</span>
+      </div>
+    </header>
+    <div class="heatmap-wrap">
+      <table class="heatmap">
+        <caption class="visually-hidden">曜日（行）と時間帯（列）ごとの起票数</caption>
+        <thead>
+          <tr><th scope="col"><span class="visually-hidden">曜日</span></th>
+            {% for h in data.heatmap.grid.0 %}<th scope="col" class="hour">{% if forloop.counter0|divisibleby:3 %}{{ forloop.counter0 }}{% endif %}<span class="visually-hidden">{{ forloop.counter0 }}時</span></th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in data.heatmap.grid %}
+          {% with wd=data.heatmap.weekdays|get:forloop.counter0 %}
+          <tr>
+            <th scope="row">{{ wd }}</th>
+            {% for v in row %}
+              <td class="heat-{{ v|heat_step:data.heatmap.max }}" data-tip="{{ wd }}曜 {{ forloop.counter0 }}時台：{{ v }}件" tabindex="-1"><span class="visually-hidden">{{ v }}</span></td>
+            {% endfor %}
+          </tr>
+          {% endwith %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card span-4">
+    <header class="card-head">
+      <div>
+        <h2>受付チャネル</h2>
+        <p class="subtle">期間内の起票 {{ channel_total|num }} 件</p>
+      </div>
+    </header>
+    {% if channel_total %}
+    <div class="segbar segbar-tall" role="img" aria-label="受付チャネル別の構成比：{% for c in data.channels %}{{ c.label }} {{ c.share|num:0 }}%{% if not forloop.last %}、{% endif %}{% endfor %}">
+      {% for c in data.channels %}{% if c.count %}
+        <span class="segbar-part s{{ forloop.counter }}" style="flex-grow: {{ c.count }}" data-tip="{{ c.label }}：{{ c.count }}件（{{ c.share|num:1 }}%）" data-fit><span>{{ c.share|num:0 }}%</span></span>
+      {% endif %}{% endfor %}
+    </div>
+    {% endif %}
+    <ul class="legend legend-list">
+      {% for c in data.channels %}
+      <li><span class="key key-box s{{ forloop.counter }}"></span><span class="legend-name">{{ c.label }}</span><span class="legend-value">{{ c.count|num }}件</span></li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  {# ---------------------------------------------------------------- Attention #}
+  <section class="card span-12">
+    <header class="card-head">
+      <div>
+        <h2>要対応チケット</h2>
+        <p class="subtle">SLA期限を超過、または残り時間が25%未満の未解決チケット（期限の近い順）</p>
+      </div>
+      <a class="link" href="{% url 'helpdesk:ticket_list' %}?sla=overdue&sort=due{% if team %}&team={{ team.slug }}{% endif %}">期限超過をすべて見る →</a>
+    </header>
+    {% if attention %}
+    <div class="table-scroll">
+      <table class="data">
+        <thead><tr>
+          <th scope="col">番号</th><th scope="col">件名</th><th scope="col">優先度</th><th scope="col">チーム / 担当</th>
+          <th scope="col" class="num">SLA期限</th><th scope="col">状態</th>
+        </tr></thead>
+        <tbody>
+        {% for t in attention %}
+          <tr>
+            <td class="mono"><a href="{{ t.get_absolute_url }}">{{ t.number }}</a></td>
+            <td class="truncate"><a href="{{ t.get_absolute_url }}">{{ t.title }}</a></td>
+            <td><span class="{{ t.priority|priority_class }}">P{{ t.priority }}</span></td>
+            <td>{{ t.team.name }}<span class="subtle"> / {{ t.assignee.name|default:"未割当" }}</span></td>
+            <td class="num">{{ t.sla_due_at|date:"m/d H:i" }}<span class="subtle">（{{ t.sla_due_at|timesince_ja:now }}）</span></td>
+            <td>{% ticket_sla_badge t now %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <p class="empty">{% icon "check" "tone-good" %}期限が迫っているチケットはありません。</p>
+    {% endif %}
+  </section>
+
+  {# ---------------------------------------------------------------- Agents #}
+  <section class="card span-12">
+    <header class="card-head">
+      <div>
+        <h2>担当者別の実績</h2>
+        <p class="subtle">列見出しをクリックで並べ替え・解決時間は期間内に解決したチケットの中央値</p>
+      </div>
+    </header>
+    <div class="table-scroll">
+      <table class="data" data-sortable>
+        <thead><tr>
+          <th scope="col" data-sort="text">担当者</th>
+          <th scope="col" data-sort="text">チーム</th>
+          <th scope="col" class="num" data-sort="num">対応中</th>
+          <th scope="col" class="num" data-sort="num" aria-sort="descending">解決数</th>
+          <th scope="col" class="num" data-sort="num">解決時間</th>
+          <th scope="col" class="num" data-sort="num">SLA達成率</th>
+          <th scope="col" class="num" data-sort="num">満足度</th>
+        </tr></thead>
+        <tbody>
+        {% for a in data.agents %}
+          <tr>
+            <th scope="row">{{ a.name }}</th>
+            <td>{{ a.team }}</td>
+            <td class="num" data-value="{{ a.open }}">{{ a.open|num }}</td>
+            <td class="num" data-value="{{ a.resolved }}">{{ a.resolved|num }}</td>
+            <td class="num" data-value="{{ a.median_hours|default_if_none:'' }}">{{ a.median_hours|duration }}</td>
+            <td class="num" data-value="{{ a.sla|default_if_none:'' }}">
+              {% if a.sla is not None %}<span class="inline-bar"><i style="width: {{ a.sla|stringformat:'.1f' }}%"></i></span>{{ a.sla|num:1 }}%{% else %}—{% endif %}
+            </td>
+            <td class="num" data-value="{{ a.csat|default_if_none:'' }}">{{ a.csat|num:2 }}</td>
+          </tr>
+        {% empty %}<tr><td colspan="7" class="empty">データがありません</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endwith %}
+
+{{ chart_data|json_script:"chart-data" }}
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'vendor/chartjs/chart.umd.min.js' %}" defer></script>
+<script src="{% static 'js/dashboard.js' %}" defer></script>
+{% endblock %}

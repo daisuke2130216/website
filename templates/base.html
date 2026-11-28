@@ -1,0 +1,57 @@
+{% load static %}<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{% block title %}ServiceDesk Insight{% endblock %} | ServiceDesk Insight</title>
+  <script>
+    /* Apply the saved theme before first paint so there is no flash. */
+    (function () {
+      try {
+        var t = localStorage.getItem("theme");
+        if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23257de0'/%3E%3Cpath d='M8 21l5-6 4 3 7-9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <a class="skip-link" href="#main">本文へスキップ</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="{% url 'helpdesk:dashboard' %}">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="28" height="28"><rect width="32" height="32" rx="8"/><path d="M8 21l5-6 4 3 7-9"/></svg>
+        </span>
+        <span class="brand-text">ServiceDesk <strong>Insight</strong></span>
+      </a>
+      {% with name=request.resolver_match.url_name %}
+      <nav class="nav" aria-label="メイン">
+        <a href="{% url 'helpdesk:dashboard' %}" {% if name == 'dashboard' %}aria-current="page"{% endif %}>ダッシュボード</a>
+        <a href="{% url 'helpdesk:ticket_list' %}" {% if name == 'ticket_list' or name == 'ticket_detail' %}aria-current="page"{% endif %}>チケット</a>
+        <a href="{% url 'admin:index' %}">管理</a>
+      </nav>
+      {% endwith %}
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="表示テーマを切り替え" title="表示テーマを切り替え">
+        <svg class="icon icon-sun" viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg>
+        <svg class="icon icon-moon" viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 9.5A5.5 5.5 0 1 1 6.5 2.5a4.5 4.5 0 0 0 7 7z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="main" class="page">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    <p>ServiceDesk Insight — デモデータは <code>python manage.py seed_demo</code> で生成されています。</p>
+  </footer>
+
+  <div class="tooltip" role="tooltip" hidden></div>
+  <script src="{% static 'js/app.js' %}" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
