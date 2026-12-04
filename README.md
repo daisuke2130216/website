@@ -40,7 +40,16 @@ http://127.0.0.1:8000/ を開き、`demo` / 指定したパスワードでログ
 - 本番のデータは仮データではなく、下の「取り込み」で入れます
 - 管理画面を使う場合は `python manage.py createsuperuser`
 
-スマホから同じ LAN 内で確認する場合：
+### スマホから見る（Windows + Tailscale）
+
+PC とスマホに [Tailscale](https://tailscale.com) を入れて同じアカウントでログインしておけば、
+**`run_server.bat` をダブルクリック**するだけで、家の中でも外出先でもスマホから見られます。
+
+- Tailscale のアドレス（`100.x.x.x`）を自動で読み取り、`DJANGO_ALLOWED_HOSTS` に設定して起動します
+- 起動画面に「スマホから開く : http://100.x.x.x:8000/」と表示されるので、そのアドレスをスマホで開きます
+- Tailscale の通信は暗号化され、インターネットには公開されません。PC が起動していてスリープしていないことが条件です
+
+スマホから同じ LAN 内で確認する場合（Tailscale を使わない場合）：
 
 ```bash
 DJANGO_ALLOWED_HOSTS=192.168.x.x python manage.py runserver 0.0.0.0:8000
